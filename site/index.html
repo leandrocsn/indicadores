@@ -430,10 +430,19 @@ select.sel{
 .rolagem-x > svg{width:auto; min-width:100%; max-width:none; margin-inline:auto}
 
 .legenda{display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:11px; font-size:11.5px; color:var(--ink-2)}
+/* a legenda fica FORA do contêiner que rola de lado: dentro, ela andava junto
+   com o gráfico e sumia pela borda. Aqui ela fica sempre centralizada. */
+.legenda-fora .legenda{justify-content:center; margin-top:12px}
 .legenda i{width:9px; height:9px; border-radius:2px; display:inline-block; margin-right:6px}
 
 /* ---------- tabelas ---------- */
 .tab{width:100%; border-collapse:collapse; font-size:12.5px}
+/* tabela que precisa caber na largura da tela sem arrastar de lado:
+   as colunas dividem o espaço e o texto quebra em vez de empurrar. */
+.tab-cheia table.tab{table-layout:fixed}
+.tab-cheia table.tab th, .tab-cheia table.tab td{white-space:normal; overflow-wrap:anywhere}
+.tab-cheia table.tab th:first-child{width:19%}
+.tab-cheia table.tab th:last-child{width:13%}
 .tab th{
   font-family:"IBM Plex Mono",monospace; font-size:9.5px; letter-spacing:.1em;
   text-transform:uppercase; color:var(--ink-3); font-weight:500;
@@ -820,6 +829,11 @@ select.sel.mini{padding:5px 8px; font-size:12px}
 .g4{grid-template-columns:repeat(4, minmax(0,1fr))}
 @media (max-width:1180px){.g4{grid-template-columns:repeat(2, minmax(0,1fr))}}
 @media (max-width:620px){.g4{grid-template-columns:minmax(0,1fr)}}
+/* a fileira do Panorama geral: fechado, produzido, medido, faturado, recebido */
+.g5{grid-template-columns:repeat(5, minmax(0,1fr))}
+@media (max-width:1400px){.g5{grid-template-columns:repeat(3, minmax(0,1fr))}}
+@media (max-width:820px){.g5{grid-template-columns:repeat(2, minmax(0,1fr))}}
+@media (max-width:620px){.g5{grid-template-columns:minmax(0,1fr)}}
 
 .fin-bar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 14px}
 .fin-bar .seg{flex-wrap:wrap}
@@ -1129,7 +1143,6 @@ body.escolhendo{overflow:hidden}
       <button class="nav" type="button" data-pg="panorama-geral"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10h-10V2ZM12 2a10 10 0 0 1 10 10M3 12h4M12 17v4"/></svg><span>Panorama geral</span></button>
       <div class="navgrupo">Comercial</div>
       <button class="nav" type="button" data-pg="com-consultas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16l3-6 4 3 4-7"/></svg><span>Consultas recebidas</span></button>
-      <button class="nav" type="button" data-pg="com-dia"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg><span>Consultas por dia</span></button>
       <button class="nav" type="button" data-pg="com-equivalentes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M5 7h14M5 17h9"/></svg><span>Consultas equivalentes</span></button>
       <button class="nav" type="button" data-pg="com-propostas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM16 4v4h4M8 13h8M8 17h5"/></svg><span>Propostas enviadas</span></button>
       <button class="nav" type="button" data-pg="com-lista"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Lista de consultas</span></button>
@@ -1512,12 +1525,6 @@ body.escolhendo{overflow:hidden}
           <p>A receita faturada menos o custo direto previsto para cada dia de obra. O custo vem calculado
              na planilha de produção consolidada, a partir do Valor padrão.</p>
         </div>
-        <div class="seg" id="mt-dim">
-          <button type="button" data-v="obra" class="on">Obra</button>
-          <button type="button" data-v="cli">Cliente</button>
-          <button type="button" data-v="equip">Equipamento</button>
-          <button type="button" data-v="mod">Modalidade</button>
-        </div>
       </div>
       <div class="slot" data-slot></div>
 
@@ -1547,8 +1554,16 @@ body.escolhendo{overflow:hidden}
         </div>
 
         <div class="painel" style="margin-bottom:14px">
-          <h2 id="mt-tab-t">Margem por obra</h2>
-          <p>Use os botões no alto da página para trocar o corte. Margem negativa aparece em destaque.</p>
+          <div class="painel-cab">
+            <h2 id="mt-tab-t">Margem por obra</h2>
+            <div class="seg" id="mt-dim">
+              <button type="button" data-v="obra" class="on">Obra</button>
+              <button type="button" data-v="cli">Cliente</button>
+              <button type="button" data-v="equip">Equipamento</button>
+              <button type="button" data-v="mod">Modalidade</button>
+            </div>
+          </div>
+          <p>Troque o corte nos botões ao lado do título. Margem negativa aparece em destaque.</p>
           <div class="rolagem-x rolagem-y" id="mt-tab"></div>
         </div>
 
@@ -1577,11 +1592,12 @@ body.escolhendo{overflow:hidden}
         <p>Tudo o que chegou ao comercial, semana a semana, pela cor da chance de fechar.</p>
       </div></div>
       <div class="filtros fin-bar" data-combar="com-consultas"></div>
-      <div class="grade g4" id="xc-kpis"></div>
+      <div class="grade g3" id="xc-kpis"></div>
       <div class="painel" style="margin-bottom:14px">
         <h2>Consultas por semana</h2>
         <p>Verde, amarelo e vermelho são a chance de fechar. Clique numa coluna para ver só aquela semana na tabela.</p>
         <div class="rolagem-x" id="xc-sem"></div>
+        <div class="legenda-fora" id="xc-sem-leg"></div>
       </div>
       <div class="painel">
         <h2>Mês a mês</h2>
@@ -1591,26 +1607,7 @@ body.escolhendo{overflow:hidden}
     </div>
   </section>
 
-  <section class="pagina" id="pg-com-dia">
-    <div class="wrap">
-      <div class="cab"><div>
-        <h1>Consultas por dia da semana</h1>
-        <p>Em que dia o cliente procura a Geoteste — e com que chance de fechar.</p>
-      </div></div>
-      <div class="filtros fin-bar" data-combar="com-dia"></div>
-      <div class="grade g3" id="xd-kpis"></div>
-      <div class="painel" style="margin-bottom:14px">
-        <h2>Consultas por dia</h2>
-        <p>Soma de todo o recorte, dia a dia da semana.</p>
-        <div class="rolagem-x" id="xd-graf"></div>
-      </div>
-      <div class="painel">
-        <h2>Detalhe por dia</h2>
-        <div class="rolagem-x" id="xd-tab"></div>
-      </div>
-    </div>
-  </section>
-
+  
   <section class="pagina" id="pg-com-equivalentes">
     <div class="wrap">
       <div class="cab"><div>
@@ -1623,11 +1620,13 @@ body.escolhendo{overflow:hidden}
         <h2>Consultas equivalentes por semana</h2>
         <p>Soma da coluna Consultas Eq. — a consulta vale o peso da sua chance, não 1.</p>
         <div class="rolagem-x" id="xe-qtd"></div>
+        <div class="legenda-fora" id="xe-qtd-leg"></div>
       </div>
       <div class="painel">
         <h2>Valor equivalente por semana</h2>
         <p>Soma da coluna Real Eq: o valor estimado já multiplicado pelo peso da chance.</p>
         <div class="rolagem-x" id="xe-rs"></div>
+        <div class="legenda-fora" id="xe-rs-leg"></div>
       </div>
     </div>
   </section>
@@ -1644,10 +1643,13 @@ body.escolhendo{overflow:hidden}
         <h2>Propostas por semana</h2>
         <p>Quantas propostas saíram a cada semana, pela cor da chance.</p>
         <div class="rolagem-x" id="xp-sem"></div>
+        <div class="legenda-fora" id="xp-sem-leg"></div>
       </div>
       <div class="painel">
-        <h2>Mês a mês</h2>
-        <p>Proposto contra fechado, e a conversão em valor.</p>
+        <h2>Conversão por safra de proposta</h2>
+        <p>Cada linha é o mês em que a proposta <b>saiu</b>: quantas daquelas propostas já viraram
+           contrato, não importa em que mês fecharam. Os meses mais recentes aparecem baixos porque
+           ainda não deu tempo de fechar.</p>
         <div class="rolagem-x" id="xp-mes"></div>
       </div>
     </div>
@@ -1662,7 +1664,7 @@ body.escolhendo{overflow:hidden}
       <div class="filtros fin-bar" data-combar="com-lista"></div>
       <div class="painel">
         <h2>Consultas no recorte</h2>
-        <div class="rolagem-x rolagem-y" id="xl-tab"></div>
+        <div class="rolagem-y" id="xl-tab" style="max-height:640px"></div>
       </div>
     </div>
   </section>
@@ -1679,6 +1681,7 @@ body.escolhendo{overflow:hidden}
         <h2>Consultas por semana e por origem</h2>
         <p>Cada cor é uma forma de a consulta ter chegado.</p>
         <div class="rolagem-x" id="xr-sem"></div>
+        <div class="legenda-fora" id="xr-sem-leg"></div>
       </div>
       <div class="grade g2">
         <div class="painel">
@@ -1712,6 +1715,7 @@ body.escolhendo{overflow:hidden}
         <h2>Maiores clientes por valor fechado</h2>
         <p>Os quinze primeiros do recorte.</p>
         <div class="rolagem-y" id="xn-top"></div>
+        <div class="legenda-fora" id="xn-top-leg"></div>
       </div>
       <div class="grade g2">
         <div class="painel">
@@ -1743,10 +1747,12 @@ body.escolhendo{overflow:hidden}
       <div class="painel" style="margin-bottom:14px">
         <h2>Consultas por semana e relevância</h2>
         <div class="rolagem-x" id="xv-qtd"></div>
+        <div class="legenda-fora" id="xv-qtd-leg"></div>
       </div>
       <div class="painel" style="margin-bottom:14px">
         <h2>Valor estimado por semana e relevância</h2>
         <div class="rolagem-x" id="xv-rs"></div>
+        <div class="legenda-fora" id="xv-rs-leg"></div>
       </div>
       <div class="painel">
         <h2>Resumo por relevância</h2>
@@ -1767,10 +1773,12 @@ body.escolhendo{overflow:hidden}
         <h2>Ticket médio mês a mês</h2>
         <p>Pela data de fechamento do contrato.</p>
         <div class="rolagem-x" id="xt-mes"></div>
+        <div class="legenda-fora" id="xt-mes-leg"></div>
       </div>
       <div class="painel" style="margin-bottom:14px">
         <h2>Ticket médio por modalidade</h2>
         <div class="rolagem-x" id="xt-mod"></div>
+        <div class="legenda-fora" id="xt-mod-leg"></div>
       </div>
       <div class="painel">
         <h2>Detalhe por modalidade</h2>
@@ -1790,6 +1798,7 @@ body.escolhendo{overflow:hidden}
       <div class="painel" style="margin-bottom:14px">
         <h2>Valor contratado por mês e modalidade</h2>
         <div class="rolagem-x" id="xm-graf"></div>
+        <div class="legenda-fora" id="xm-graf-leg"></div>
       </div>
       <div class="painel">
         <h2>Total por modalidade</h2>
@@ -1816,14 +1825,16 @@ body.escolhendo{overflow:hidden}
         <h2>Valor fechado no período</h2>
         <p>Clique numa coluna para ver só aquele período nos painéis abaixo.</p>
         <div class="rolagem-x" id="xf-graf"></div>
+        <div class="legenda-fora" id="xf-graf-leg"></div>
       </div>
       <div class="painel" style="margin-bottom:14px">
         <h2>Valor fechado por modalidade</h2>
         <div class="rolagem-x" id="xf-srv"></div>
+        <div class="legenda-fora" id="xf-srv-leg"></div>
       </div>
       <div class="painel">
         <h2>Contratos do recorte</h2>
-        <div class="rolagem-x rolagem-y" id="xf-tab"></div>
+        <div class="rolagem-y" id="xf-tab" style="max-height:560px"></div>
       </div>
     </div>
   </section>
@@ -1840,11 +1851,13 @@ body.escolhendo{overflow:hidden}
         <h2>Meta e fechado mês a mês</h2>
         <p>A pílula embaixo de cada mês é o quanto da meta foi atingido.</p>
         <div class="rolagem-x" id="xg-mes"></div>
+        <div class="legenda-fora" id="xg-mes-leg"></div>
       </div>
       <div class="painel" style="margin-bottom:14px">
         <h2>Acumulado no ano</h2>
         <p>A meta acumulada, tracejada, contra o fechado acumulado.</p>
         <div class="rolagem-x" id="xg-acum"></div>
+        <div class="legenda-fora" id="xg-acum-leg"></div>
       </div>
       <div class="painel">
         <h2>Detalhe mês a mês</h2>
@@ -2205,7 +2218,7 @@ body.escolhendo{overflow:hidden}
         <p id="pn-sub"></p>
       </div></div>
       <div class="filtros fin-bar" data-finbar="panorama-geral"></div>
-      <div class="grade g4" id="pn-kpis"></div>
+      <div class="grade g5" id="pn-kpis"></div>
       <div class="grade g2" id="pn-coorte"></div>
       <div class="grade g3" id="pn-alertas"></div>
       <div class="painel">
@@ -3560,6 +3573,13 @@ function gBarras(itens, o){
        + (it.rot2 ? `<text class="eixo2" x="${x+bw/2}" y="${h-base+30}" text-anchor="middle">${esc(it.rot2)}</text>` : "")
        + `</g>`;
   });
+  /* faixa de leitura: só quando quem chamou pede, para nenhuma tela antiga mudar */
+  if(o.dica) itens.forEach((it, i) => {
+    const x = gap + i*(bw+gap);
+    s += `<rect class="faixa" x="${x - gap/2}" y="0" width="${bw+gap}" height="${h}" fill="transparent"`
+       + ` pointer-events="all" data-rot="${esc(it.rot + (it.rot2 ? " " + it.rot2 : ""))}" data-linha="${i}"`
+       + ` data-dados="${esc((o.rotuloDica || "Valor") + "|" + it.txt)}"></rect>`;
+  });
   return svg(w, h, s) + (o.legenda ? legenda(o.legenda) : "");
 }
 
@@ -3643,6 +3663,14 @@ function gGrupos(grupos, series, o){
     s += `<text class="eixo" x="${x0+gw/2}" y="${h-base+34}" text-anchor="middle">${esc(g.rot)}</text>`;
     if(g.chave || apaga) s += `</g>`;
   });
+  /* faixa de leitura: só quando quem chamou pede, para nenhuma tela antiga mudar */
+  if(o.dica) grupos.forEach((g, i) => {
+    const x0 = gap + i*(gw+gap);
+    s += `<rect class="faixa" x="${x0 - gap/2}" y="0" width="${gw+gap}" height="${h}" fill="transparent"`
+       + ` pointer-events="all" data-rot="${esc(g.rot)}" data-linha="${i}"`
+       + ` data-dados="${esc(series.map((se, j) => se.nome + "|" + g.txts[j]).join("§")
+            + (g.pilula ? "§" + (o.rotuloPilula || "Atingimento") + "|" + g.pilula.txt : ""))}"></rect>`;
+  });
   /* a legenda sai de graça das próprias séries: ninguém precisa adivinhar a cor */
   return svg(w, h, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome: se.nome, cor: se.cor}))));
 }
@@ -3653,21 +3681,48 @@ function gBarrasH(itens, o){
   const rotL = o.rotL || 130, alt = 26, gap = 7;
   if(!itens.length) return vazio();
   const max = Math.max(...itens.map(i => i.val), 0) || 1;
-  const w = 520, barMax = w - rotL - 74;
+  /* A largura vem do desenho, não do painel. Antes este gráfico devolvia um
+     <svg> só com viewBox; como o CSS manda .graf{width:100%}, ele esticava até
+     a largura do painel e AMPLIAVA tudo junto — barra, número e nome. Agora usa
+     o mesmo svg() dos outros gráficos, que fixa largura e altura em pixels. */
+  const w = o.w || 520, barMax = w - rotL - 84;
   const h = itens.length*(alt+gap);
+  /* nome maior que a coluna da esquerda é cortado pela borda do SVG: apara com
+     reticências em vez de sumir com o começo do nome. A largura é medida letra
+     a letra — contar caracteres cortava «COMPUTADOR (PDA)», que cabe, porque o
+     espaço e os parênteses são bem mais estreitos que uma maiúscula. */
+  const LARG = {" ":2.7, "(":3.5, ")":3.5, ".":2.9, ",":2.9, "-":3.6, "/":3.4, "'":2.4};
+  const larguraTxt = str => [...String(str)].reduce((acc, c) => {
+    if(LARG[c] !== undefined) return acc + LARG[c];
+    if(c >= "0" && c <= "9") return acc + 6.0;
+    return acc + (c === c.toUpperCase() && c !== c.toLowerCase() ? 6.3 : 5.5);
+  }, 0);
+  const teto = rotL - 11;
+  const curto = str => {
+    let s = String(str);
+    if(larguraTxt(s) <= teto) return s;
+    while(s.length > 2 && larguraTxt(s + "…") > teto) s = s.slice(0, -1);
+    return s + "…";
+  };
   let s = "";
   itens.forEach((it, i) => {
     const y = i*(alt+gap), a = Math.max(it.val/max*barMax, it.val > 0 ? 2 : 0);
     const selH = o.selecao && o.selecao.size;
     const apagaH = selH && !o.selecao.has(it.chave) ? ' opacity=".28"' : "";
     s += `<g${it.chave ? ` class="clicavel" data-sel="${esc(String(it.chave))}"` : ""}${apagaH}><title>${esc(it.rot)}: ${esc(it.txt)}</title>`
-       + `<text class="eixo" x="${rotL-9}" y="${y+alt/2+4}" text-anchor="end" style="fill:var(--ink-2)">${esc(it.rot)}</text>`
+       + `<text class="eixo" x="${rotL-9}" y="${y+alt/2+4}" text-anchor="end" style="fill:var(--ink-2)">${esc(curto(it.rot))}</text>`
        + `<rect x="${rotL}" y="${y+3}" width="${barMax}" height="${alt-6}" rx="3" fill="var(--surface-2)"></rect>`
        + `<rect class="barra" x="${rotL}" y="${y+3}" width="${a}" height="${alt-6}" rx="3" fill="${it.cor || COR[0]}"></rect>`
        + `<text class="vlr" x="${rotL+barMax+8}" y="${y+alt/2+4}">${esc(it.txt)}</text></g>`;
   });
-  return `<svg class="graf" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMinYMin meet">${s}</svg>`
-    + (o.legenda ? legenda(o.legenda) : "");
+  /* faixa de leitura: só quando quem chamou pede, para nenhuma tela antiga mudar */
+  if(o.dica) itens.forEach((it, i) => {
+    const y = i*(alt+gap);
+    s += `<rect class="faixa" x="0" y="${y}" width="${w}" height="${alt+gap}" fill="transparent"`
+       + ` pointer-events="all" data-rot="${esc(it.rot)}" data-linha="${i}"`
+       + ` data-dados="${esc((o.rotuloDica || "Valor") + "|" + it.txt)}"></rect>`;
+  });
+  return svg(w, h, s) + (o.legenda ? legenda(o.legenda) : "");
 }
 
 /* linha com rótulos */
@@ -3762,7 +3817,13 @@ function ligaDica(box){
     dica.innerHTML = `<b>${esc(f.dataset.rot)}</b>`
       + f.dataset.dados.split("§").map(p => {
           const [n, v] = p.split("|");
-          return `<span><i>${esc(n)}</i>${esc(v)}</span>`;
+          /* um valor pode vir marcado com {pos} ou {warn} para sair colorido.
+             Sem a marca, a linha sai exatamente como sempre saiu. */
+          const m = /^\{(bom|ruim)\}/.exec(v || "");
+          if(!m) return `<span><i>${esc(n)}</i>${esc(v)}</span>`;
+          const cor = m[1] === "bom" ? "var(--pos)" : "#c0392b";
+          return `<span><i>${esc(n)}</i><em style="font-style:normal; font-weight:600;`
+               + ` color:${cor}">${esc(v.slice(m[0].length))}</em></span>`;
         }).join("");
     dica.hidden = false;
     /* a caixa rola de lado: a posição absoluta é medida a partir do começo do
@@ -6334,7 +6395,7 @@ if(document.querySelector(".pagina.ativa") && document.querySelector(".pagina.at
 (() => {
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
-const {kpi, tabela, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
+const {svg, kpi, tabela, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
        segmentado, ligaDica, quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC,
        COR, MES, MES3, alfa, brData, iso} = G;
 const criarBarra = window.BARRA_FABRICA;
@@ -6355,6 +6416,11 @@ const cli = r => nm("cli", r[CLI]), cidade = r => nm("cid", r[CID]),
       via = r => nm("via", r[VIA]), resp = r => nm("resp", r[RESP]),
       sta = r => nm("st", r[ST]), rel = r => nm("rel", r[REL]) || "Sem relevância",
       setor = r => { const s = nm("set", r[SET]); return (!s || s === "#N/A") ? "Sem setor" : s; };
+/* cidade e estado numa coluna só: «São Paulo (SP)». Assim a tabela cabe na
+   tela sem precisar arrastar de lado. */
+const sigla = r => { const m = /\(([A-Z]{2})\)/.exec(uf(r)); return m ? m[1] : ""; };
+const cidadeUF = r => { const c = cidade(r), s = sigla(r);
+  return c ? (s ? `${c} (${s})` : c) : (s || "—"); };
 
 /* ---------- chance de fechar: a régua de cor do BI ---------- */
 const CHANCE = {1:"1 - Verde", 2:"2 - Amarelo", 3:"3 - Vermelho"};
@@ -6398,7 +6464,7 @@ function gPilha(itens, series, o){
       const y = topo + alt - (acc / max * alt);
       s += `<g><title>${esc(it.rot)} · ${esc(series[j].nome)}: ${esc(it.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" fill="${series[j].cor}"></rect>`
-         + (a >= 14 ? `<text x="${x+bw/2}" y="${y+a/2+3.5}" text-anchor="middle" style="font-size:9.5px; font-weight:600; fill:#fff">${esc(it.txts[j])}</text>` : "")
+         + ((!o.semRotulo && a >= 14) ? `<text x="${x+bw/2}" y="${y+a/2+3.5}" text-anchor="middle" style="font-size:9.5px; font-weight:600; fill:#fff">${esc(it.txts[j])}</text>` : "")
          + `</g>`;
     });
     if(tot) s += `<text class="vlr" x="${x+bw/2}" y="${topo + alt - (tot/max*alt) - 6}" text-anchor="middle" style="font-size:10.5px; font-weight:700">${esc(it.txtTot)}</text>`;
@@ -6408,10 +6474,75 @@ function gPilha(itens, series, o){
       subAnt = it.sub;
     }
   });
-  return svgCom(w, h, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome:se.nome, cor:se.cor}))));
+  /* faixa invisível por coluna: é ela que dispara o pop-up de leitura */
+  itens.forEach((it, i) => {
+    const x = gap + i*(bw+gap);
+    const linhas = series.map((se, j) => it.vals[j] ? se.nome + "|" + it.txts[j] : "")
+                         .filter(Boolean);
+    linhas.push("Total|" + it.txtTot);
+    s += `<rect class="faixa${it.chave ? " clicavel" : ""}" x="${x - gap/2}" y="0"`
+       + ` width="${bw+gap}" height="${h}" fill="transparent" pointer-events="all"`
+       + (it.chave ? ` data-sel="${esc(String(it.chave))}"` : "")
+       + ` data-rot="${esc(it.rot + (it.sub ? " · " + it.sub : ""))}" data-linha="${i}"`
+       + ` data-dados="${esc(linhas.join("§"))}"></rect>`;
+  });
+  return svg(w, h, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome:se.nome, cor:se.cor}))));
 }
-const svgCom = (w, h, corpo) =>
-  `<svg class="graf" viewBox="0 0 ${w} ${h}" style="min-width:${w}px" preserveAspectRatio="xMinYMin meet">${corpo}</svg>`;
+
+/* ---------- um só caminho para desenhar ----------
+   O SVG entra no contêiner que rola de lado; a legenda vai num irmão FORA da
+   rolagem, senão ela anda junto com o gráfico e some pela borda. O pop-up de
+   leitura e o clique são ligados aqui, para nenhum gráfico ficar sem. */
+function põe(id, desenho, series, pg, redesenha){
+  el(id).innerHTML = desenho;
+  const lg = el(id + "-leg");
+  if(lg) lg.innerHTML = (series && series.length) ? legenda(series) : "";
+  ligaDica(el(id));
+  if(pg && redesenha) ligaSel(id, pg, redesenha);
+}
+
+/* vermelho e verde de verdade: o --warn do tema é laranja */
+const VERDE = "var(--pos)", VERMELHO = "#c0392b";
+
+/* ---------- clique nos gráficos ----------
+   Uma lista de escolhidos POR GRÁFICO, e não por tela: em Contratos fechados
+   há dois gráficos clicáveis na mesma página, e com uma lista só um apagaria
+   o outro. */
+const SELG = {};
+const selG = k => SELG[k] || (SELG[k] = new Set());
+function clique(id, k, redesenha){
+  const box = el(id);
+  if(!box || box.dataset.cliqueg) return;
+  box.dataset.cliqueg = "1";
+  box.addEventListener("click", ev => {
+    const alvo = ev.target.closest(".clicavel");
+    if(!alvo || !alvo.dataset.sel) return;
+    const s = selG(k), v = alvo.dataset.sel;
+    s.has(v) ? s.delete(v) : s.add(v);
+    redesenha();
+  });
+}
+/* a tarja «mostrando só X», com o botão de voltar */
+function avisoG(id, k, rotulo, redesenha){
+  const box = el(id);
+  if(!box) return;
+  let alvo = box.parentNode.querySelector(`[data-avisog="${k}"]`);
+  if(!alvo){
+    alvo = document.createElement("div");
+    alvo.className = "sel-box";
+    alvo.dataset.avisog = k;
+    box.parentNode.insertBefore(alvo, box.nextSibling);
+  }
+  const s = selG(k);
+  if(!s.size){ alvo.innerHTML = ""; return; }
+  alvo.innerHTML = `<p class="sel-aviso">Mostrando só <b>${esc([...s].map(rotulo).join(", "))}</b>`
+    + ` — clique de novo na barra para tirar. <button type="button" data-limpag>Ver tudo</button></p>`;
+  alvo.querySelector("[data-limpag]").onclick = () => { s.clear(); redesenha(); };
+}
+const filtraG = (k, arr, chaveDe) => {
+  const s = selG(k);
+  return s.size ? arr.filter(x => s.has(chaveDe(x))) : arr;
+};
 
 /* séries de chance, na ordem verde → vermelho */
 const SER_CH = [1,2,3].map(k => ({nome: CHANCE[k], cor: COR_CH[k], k}));
@@ -6533,16 +6664,17 @@ function pgComConsultas(){
   const rows = semSel(pg, todas, r => r[DCH]);
   const n = rows.length;
   const vProp = soma(rows.filter(r => r[DPR]), vest);
+  /* «valor estimado» e «valor com proposta» davam sempre o mesmo número: as
+     consultas sem proposta enviada têm valor estimado zero. Ficou um cartão só. */
   el("xc-kpis").innerHTML =
-      kpi("Consultas recebidas", nf(n), `${nf(new Set(rows.map(cli)).size)} clientes`)
-    + kpi("Valor estimado", rsC(soma(rows, vest)), "de tudo que chegou")
-    + kpi("Valor com proposta", rsC(vProp), `${nf(rows.filter(r => r[DPR]).length)} viraram proposta`)
-    + kpi("Ticket médio", n ? rs(vProp/n) : "—", "valor com proposta ÷ consultas");
+      kpi("Consultas recebidas", nf(n),
+          `${nf(rows.filter(r => r[DPR]).length)} viraram proposta · ${nf(new Set(rows.map(cli)).size)} clientes`)
+    + kpi("Valor estimado", rsC(soma(rows, vest)), "pela data de chegada da consulta")
+    + kpi("Ticket médio", n ? rs(vProp/n) : "—", "valor estimado ÷ consultas recebidas");
 
-  el("xc-sem").innerHTML = gPilha(
+  põe("xc-sem", gPilha(
     pilhaSemana(todas, {data: r => r[DCH], f: () => 1, ...PORCHANCE}, v => nf(v)),
-    SER_CH, {selecao: selDe(pg)});
-  ligaSel("xc-sem", pg, pgComConsultas);
+    SER_CH, {selecao: selDe(pg), semLegenda: true}), SER_CH, pg, pgComConsultas);
   avisoSel("xc-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComConsultas);
 
   const {g, rot} = porMes(todas, r => r[DCH],
@@ -6555,53 +6687,26 @@ function pgComConsultas(){
 }
 
 /* ============================================================
-   2. CONSULTAS RECEBIDAS POR DIA DA SEMANA
-   ============================================================ */
-const DIAS = ["segunda","terça","quarta","quinta","sexta","sábado","domingo"];
-const diaIdx = d => { const x = new Date(d + "T00:00:00Z").getUTCDay(); return (x + 6) % 7; };
-function pgComDia(){
-  const pg = "com-dia", rows = recorte(pg, DCH);
-  const porDia = DIAS.map(() => [0,0,0]);
-  rows.forEach(r => { porDia[diaIdx(r[DCH])][(r[CH]||3)-1] += 1; });
-  el("xd-graf").innerHTML = gPilha(DIAS.map((d,i) => ({
-      rot: d, chave: d, vals: porDia[i],
-      txts: porDia[i].map(v => v ? nf(v) : ""),
-      txtTot: nf(porDia[i].reduce((a,b) => a+b, 0))})),
-    SER_CH, {bw:56, gap:16});
-
-  const uteis = porDia.slice(0,5).flat().reduce((a,b) => a+b, 0);
-  const semanas = new Set(rows.map(r => quartaDaSemana(r[DCH]).toISOString().slice(0,10))).size || 1;
-  el("xd-kpis").innerHTML =
-      kpi("Consultas no recorte", nf(rows.length), `${nf(semanas)} semanas`)
-    + kpi("Média por semana", nf(Math.round(rows.length/semanas)), "consultas que chegam por semana")
-    + kpi("Em dia útil", nf(uteis), pct1(rows.length ? uteis/rows.length : 0) + " do total");
-
-  el("xd-tab").innerHTML = tabela(["Dia da semana","Verde","Amarelo","Vermelho","Total","% do total"],
-    DIAS.map((d,i) => { const t = porDia[i].reduce((a,b) => a+b, 0);
-      return [d, nf(porDia[i][0]), nf(porDia[i][1]), nf(porDia[i][2]), nf(t),
-              pct1(rows.length ? t/rows.length : 0)]; }),
-    ["Total", nf(soma(rows, r => (r[CH]||3) === 1 ? 1 : 0)), nf(soma(rows, r => (r[CH]||3) === 2 ? 1 : 0)),
-     nf(soma(rows, r => (r[CH]||3) === 3 ? 1 : 0)), nf(rows.length), "100,0%"]);
-}
-
-/* ============================================================
    3. CONSULTAS EQUIVALENTES
    ============================================================ */
 function pgComEquiv(){
   const pg = "com-equivalentes", rows = recorte(pg, DCH);
   const eq = soma(rows, r => N(r[CEQ])), req = soma(rows, r => N(r[REQ]));
   el("xe-kpis").innerHTML =
-      kpi("Consultas equivalentes", nf(eq, 1), `de ${nf(rows.length)} consultas recebidas`)
-    + kpi("Valor equivalente", rsC(req), "valor estimado ponderado pela chance")
-    + kpi("Valor estimado cheio", rsC(soma(rows, vest)), "sem ponderar")
-    + kpi("Aproveitamento", pct1(rows.length ? eq/rows.length : 0), "peso médio da carteira");
+      kpi("Consultas recebidas", nf(rows.length), `valem ${nf(eq, 1)} consultas equivalentes`)
+    + kpi("Valor estimado cheio", rsC(soma(rows, vest)), "soma sem ponderar pela chance")
+    + kpi("Valor equivalente", rsC(req), "o mesmo valor, já ponderado pela chance")
+    + kpi("Peso médio da chance", nf(rows.length ? eq/rows.length : 0, 2),
+          `cada consulta vale, em média, ${nf(rows.length ? eq/rows.length : 0, 2)} de uma consulta`);
 
-  el("xe-qtd").innerHTML = gPilha(
+  põe("xe-qtd", gPilha(
     pilhaSemana(rows, {data: r => r[DCH], f: r => N(r[CEQ]), ...PORCHANCE}, v => nf(v, 1)),
-    SER_CH, {});
-  el("xe-rs").innerHTML = gPilha(
+    SER_CH, {semLegenda: true}), SER_CH);
+  /* em reais o rótulo dentro de cada fatia fica ilegível: só o total por cima,
+     e o detalhe de cada cor aparece ao passar o mouse na fatia */
+  põe("xe-rs", gPilha(
     pilhaSemana(rows, {data: r => r[DCH], f: r => N(r[REQ]), ...PORCHANCE}, v => rsC(v)),
-    SER_CH, {});
+    SER_CH, {semRotulo: true, semLegenda: true}), SER_CH);
 }
 
 /* ============================================================
@@ -6616,23 +6721,32 @@ function pgComPropostas(){
   const vp = soma(rows.filter(r => sta(r) === ST_PERDIDA), vest);
   el("xp-kpis").innerHTML =
       kpi("Propostas enviadas", nf(rows.length), `${nf(new Set(rows.map(cli)).size)} clientes`)
-    + kpi("Valor estimado", rsC(vt), "soma do que foi proposto")
+    + kpi("Valor estimado", rsC(vt), "pela data de envio da proposta")
     + kpi("Fechadas", pct1(vt ? vf/vt : 0), rsC(vf) + " do valor proposto")
     + kpi("Perdidas", pct1(vt ? vp/vt : 0), rsC(vp) + " do valor proposto");
 
-  el("xp-sem").innerHTML = gPilha(
+  põe("xp-sem", gPilha(
     pilhaSemana(todas, {data: r => r[DPR], f: () => 1, ...PORCHANCE}, v => nf(v)),
-    SER_CH, {selecao: selDe(pg)});
-  ligaSel("xp-sem", pg, pgComPropostas);
+    SER_CH, {selecao: selDe(pg), semLegenda: true}), SER_CH, pg, pgComPropostas);
   avisoSel("xp-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComPropostas);
 
+  /* CONVERSÃO POR SAFRA, não por mês de caixa.
+     A linha de janeiro é: das propostas ENVIADAS em janeiro, quantas e quanto
+     já viraram contrato — não importa em que mês fecharam. Dividir o fechado do
+     mês pelo proposto do mês não significaria nada, porque o que fecha em
+     janeiro foi proposto meses antes. Os meses mais recentes aparecem baixos
+     porque ainda não deu tempo de fechar. */
   const {g, rot} = porMes(todas, r => r[DPR],
-    {n: () => 1, vest, vfec: r => ehFechado(r) ? vest(r) : 0});
-  el("xp-mes").innerHTML = tabela(["Mês","Propostas","Valor proposto","Valor fechado","Conversão"],
-    g.map(m => [rot(m.k), nf(m.n), rsC(m.vest), rsC(m.vfec), pct1(m.vest ? m.vfec/m.vest : 0)]),
-    g.length ? ["Total", nf(todas.length), rsC(soma(todas, vest)),
-                rsC(soma(todas.filter(ehFechado), vest)),
-                pct1(soma(todas, vest) ? soma(todas.filter(ehFechado), vest)/soma(todas, vest) : 0)] : null);
+    {n: () => 1, vest, vfec: r => ehFechado(r) ? vest(r) : 0,
+     fec: r => ehFechado(r) ? 1 : 0});
+  const tn = todas.length, tv = soma(todas, vest);
+  const tf = todas.filter(ehFechado).length, tvf = soma(todas.filter(ehFechado), vest);
+  el("xp-mes").innerHTML = tabela(
+    ["Mês do envio","Propostas","Já fecharam","Conversão (qtd.)","Valor proposto","Proposto que fechou","Conversão (R$)"],
+    g.map(m => [rot(m.k), nf(m.n), nf(m.fec), pct1(m.n ? m.fec/m.n : 0),
+                rsC(m.vest), rsC(m.vfec), pct1(m.vest ? m.vfec/m.vest : 0)]),
+    g.length ? ["Total", nf(tn), nf(tf), pct1(tn ? tf/tn : 0),
+                rsC(tv), rsC(tvf), pct1(tv ? tvf/tv : 0)] : null);
 }
 
 /* ============================================================
@@ -6642,11 +6756,12 @@ function pgComLista(){
   const pg = "com-lista", rows = recorte(pg, DCH)
     .slice().sort((a,b) => (a[CH]||9) - (b[CH]||9) || b[VREAL] - a[VREAL]);
   const pinta = r => `<span style="display:inline-block; width:9px; height:9px; border-radius:50%; background:${COR_CH[r[CH]] || "var(--ink-3)"}; margin-right:6px"></span>${esc(chanceRot(r))}`;
-  el("xl-tab").innerHTML = tabela(
-    ["Cliente","Responsável","Cidade","Estado","Serviço","Valor estimado real","Chegada","Chance","Recebida através de"],
-    rows.map(r => [cli(r), esc(resp(r)), esc(cidade(r)), esc(uf(r)), esc(srv(r)),
+  el("xl-tab").innerHTML = `<div class="tab-cheia">` + tabela(
+    ["Cliente","Responsável","Cidade","Serviço","Valor estimado","Chegada","Chance","Origem"],
+    rows.map(r => [cli(r), esc(resp(r)), esc(cidadeUF(r)), esc(srv(r)),
                    rsC(N(r[VREAL])), brData(r[DCH]), pinta(r), esc(via(r))]),
-    rows.length ? ["Total", "", "", "", "", rsC(soma(rows, r => N(r[VREAL]))), "", nf(rows.length) + " consultas", ""] : null);
+    rows.length ? ["Total", "", "", "", rsC(soma(rows, r => N(r[VREAL]))), "",
+                   nf(rows.length) + " consultas", ""] : null) + `</div>`;
 }
 
 /* ============================================================
@@ -6663,10 +6778,10 @@ function pgComResumo(){
 
   const fontes = [...new Set(todas.map(via))].sort(alfa);
   const iFonte = new Map(fontes.map((f,i) => [f,i]));
-  el("xr-sem").innerHTML = gPilha(
+  const serF = fontes.map((f,i) => ({nome: f, cor: COR[i % COR.length]}));
+  põe("xr-sem", gPilha(
     pilhaSemana(todas, {data: r => r[DCH], f: () => 1, idx: r => iFonte.get(via(r)), n: fontes.length}, v => nf(v)),
-    fontes.map((f,i) => ({nome: f, cor: COR[i % COR.length]})), {selecao: selDe(pg), bw:30});
-  ligaSel("xr-sem", pg, pgComResumo);
+    serF, {selecao: selDe(pg), bw:30, semLegenda: true}), serF, pg, pgComResumo);
   avisoSel("xr-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComResumo);
 
   const gf = agrupa(rows, via, {n: () => 1}).sort((a,b) => b.n - a.n);
@@ -6698,8 +6813,11 @@ function pgComClientes(){
     + kpi("Setores atendidos", nf(new Set(rows.map(setor)).size), "pela coluna Setor de Atuação");
 
   const gc = agrupa(fec, cli, {v: vfec}).sort((a,b) => b.v - a.v).slice(0,15);
-  el("xn-top").innerHTML = gBarrasH(gc.map(x => ({rot: x.k, val: x.v, txt: rsC(x.v)})),
-    {rotL:150, legenda:[{nome:"Valor fechado por cliente", cor:"var(--s1)"}]});
+  põe("xn-top", gBarrasH(gc.map(x => ({rot: x.k, val: x.v, txt: rsC(x.v), chave: x.k})),
+    {rotL:230, w:1100, dica:true, rotuloDica:"Valor fechado", selecao: selG("cli")}),
+    [{nome:"Valor fechado por cliente", cor:"var(--s1)"}]);
+  clique("xn-top", "cli", pgComClientes);
+  avisoG("xn-top", "cli", x => x, pgComClientes);
 
   const gsv = agrupa(fec, setor, {v: vfec}).sort((a,b) => b.v - a.v);
   const tv = gsv.reduce((a,x) => a + x.v, 0);
@@ -6712,7 +6830,8 @@ function pgComClientes(){
     gsn.map((x,i) => ({nome: x.k, val: x.n, txt: nf(x.n), cor: COR[i % COR.length]})),
     {centro: nf(rows.length)}) + legenda(gsn.map((x,i) => ({nome: x.k, txt: pct1(rows.length ? x.n/rows.length : 0), cor: COR[i % COR.length]})));
 
-  const gt = agrupa(rows, cli, {n: () => 1, vest, vfec}).sort((a,b) => b.vfec - a.vfec || b.vest - a.vest);
+  const gt = filtraG("cli", agrupa(rows, cli, {n: () => 1, vest, vfec}), x => x.k)
+             .sort((a,b) => b.vfec - a.vfec || b.vest - a.vest);
   el("xn-tab").innerHTML = tabela(["Cliente","Consultas","Valor estimado","Valor fechado","Conversão"],
     gt.map(x => [x.k, nf(x.n), rsC(x.vest), rsC(x.vfec), pct1(x.vest ? x.vfec/x.vest : 0)]),
     gt.length ? ["Total", nf(rows.length), rsC(soma(rows, vest)), rsC(soma(rows, vfec)),
@@ -6735,8 +6854,9 @@ function pgComRelev(){
     return kpi(k, nf(f.length), rsC(soma(f, vest)) + " estimados");
   }).join("");
 
-  el("xv-qtd").innerHTML = gPilha(pilhaSemana(rows, {...cfg, f: () => 1}, v => nf(v)), ser, {});
-  el("xv-rs").innerHTML  = gPilha(pilhaSemana(rows, {...cfg, f: vest}, v => rsC(v)), ser, {});
+  põe("xv-qtd", gPilha(pilhaSemana(rows, {...cfg, f: () => 1}, v => nf(v)), ser, {semLegenda: true}), ser);
+  põe("xv-rs",  gPilha(pilhaSemana(rows, {...cfg, f: vest}, v => rsC(v)), ser,
+                       {semRotulo: true, semLegenda: true}), ser);
 
   const g = agrupa(rows, rel, {n: () => 1, vest, vfec, fec: r => ehFechado(r) ? 1 : 0})
             .sort((a,b) => RELS.indexOf(a.k) - RELS.indexOf(b.k));
@@ -6782,19 +6902,26 @@ function pgComTicket(){
   });
   const g = [...m.values()].sort((a,b) => a.k.localeCompare(b.k));
   const umAno = new Set(g.map(x => x.k.slice(0,4))).size === 1;
-  el("xt-mes").innerHTML = gBarras(g.map(x => ({
+  põe("xt-mes", gBarras(g.map(x => ({
       rot: rotMes(x.k, umAno), val: x.n ? x.t/x.n : 0,
       txt: rsC(x.n ? x.t/x.n : 0), cor:"var(--s1)", chave:x.k})),
-    {bw:44, gap:10, h:260, base:30, legenda:[{nome:"Ticket médio do mês", cor:"var(--s1)"}]});
+    {bw:44, gap:10, h:260, base:30, dica:true, rotuloDica:"Ticket médio"}),
+    [{nome:"Ticket médio do mês", cor:"var(--s1)"}]);
 
   const mm = new Map();
   sv.forEach(s => { let o = mm.get(s.nome); if(!o){ o = {k:s.nome, t:0, n:0}; mm.set(s.nome,o); } o.t += s.valor; o.n++; });
   const gm = [...mm.values()].map(x => ({...x, med: x.n ? x.t/x.n : 0})).sort((a,b) => b.med - a.med);
-  el("xt-mod").innerHTML = gBarras(gm.map(x => ({rot:x.k, val:x.med, txt:rsC(x.med), cor:"var(--s3)"})),
-    {bw:50, gap:12, h:280, base:52, legenda:[{nome:"Ticket médio por modalidade", cor:"var(--s3)"}]});
+  /* barra horizontal: «PDA - HAMMER» e «PCE Horizontal» não cabem lado a lado
+     embaixo de uma coluna sem encavalar o nome do vizinho */
+  põe("xt-mod", gBarrasH(gm.map(x => ({rot:x.k, val:x.med, txt:rsC(x.med), chave:x.k})),
+    {rotL:170, w:1100, dica:true, rotuloDica:"Ticket médio", selecao: selG("tmod")}),
+    [{nome:"Ticket médio por modalidade", cor:"var(--s1)"}]);
+  clique("xt-mod", "tmod", pgComTicket);
+  avisoG("xt-mod", "tmod", x => x, pgComTicket);
 
+  const gmF = filtraG("tmod", gm, x => x.k);
   el("xt-tab").innerHTML = tabela(["Modalidade","Serviços","Valor total","Ticket médio"],
-    gm.map(x => [x.k, nf(x.n), rsC(x.t), rs(x.med)]),
+    gmF.map(x => [x.k, nf(x.n), rsC(x.t), rs(x.med)]),
     gm.length ? ["Total", nf(sv.length), rsC(sv.reduce((a,s) => a+s.valor, 0)), rs(media)] : null);
 }
 
@@ -6817,11 +6944,11 @@ function pgComModalidade(){
   });
   const g = [...m.values()].sort((a,b) => a.k.localeCompare(b.k));
   const umAno = new Set(g.map(x => x.k.slice(0,4))).size === 1;
-  el("xm-graf").innerHTML = gPilha(g.map(x => ({
+  põe("xm-graf", gPilha(g.map(x => ({
       rot: rotMes(x.k, umAno), chave: x.k, vals: x.v,
       txts: x.v.map(v => v ? rsC(v) : ""),
       txtTot: rsC(x.v.reduce((a,b) => a+b, 0))})),
-    ser, {bw:46, gap:12, h:360});
+    ser, {bw:46, gap:12, h:330, semRotulo: true, semLegenda: true}), ser);
 
   const tot = sv.reduce((a,s) => a+s.valor, 0);
   const gm = agrupa(sv, s => s.nome, {v: s => s.valor, n: () => 1}).sort((a,b) => b.v - a.v);
@@ -6851,11 +6978,10 @@ function pgComFechado(){
 
   if(escCF === "mes"){
     const {g, rot} = porMes(todas, r => r[DFE], {v: vfec, n: () => 1});
-    el("xf-graf").innerHTML = gBarras(g.map(x => ({
+    põe("xf-graf", gBarras(g.map(x => ({
         rot: rot(x.k), val: x.v, txt: rsC(x.v), cor:"var(--s1)", chave:x.k})),
-      {bw:46, gap:11, h:300, base:30, selecao: selDe(pg),
-       legenda:[{nome:"Valor fechado no mês", cor:"var(--s1)"}]});
-    ligaSel("xf-graf", pg, pgComFechado);
+      {bw:46, gap:11, h:300, base:30, selecao: selDe(pg), dica:true, rotuloDica:"Valor fechado"}),
+      [{nome:"Valor fechado no mês", cor:"var(--s1)"}], pg, pgComFechado);
     avisoSel("xf-graf", pg, k => MES[+k.slice(5,7)-1] + "/" + k.slice(0,4), pgComFechado);
   }else{
     const m = new Map();
@@ -6863,28 +6989,36 @@ function pgComFechado(){
       m.set(k, (m.get(k) || 0) + vfec(r)); });
     const g = [...m.entries()].sort((a,b) => a[0].localeCompare(b[0]));
     let mesAnt = null;
-    el("xf-graf").innerHTML = gBarras(g.map(([k,v]) => {
+    põe("xf-graf", gBarras(g.map(([k,v]) => {
         const s = rotSem(k), mes = MES3[s.m];
         const rot2 = mes !== mesAnt ? (mesAnt = mes, mes) : "";
         return {rot: String(s.n), rot2, val: v, txt: rsC(v), cor:"var(--s3)", chave:k};
-      }), {bw:34, gap:8, h:300, base:50, selecao: selDe(pg),
-           legenda:[{nome:"Valor fechado na semana", cor:"var(--s3)"}]});
-    ligaSel("xf-graf", pg, pgComFechado);
+      }), {bw:34, gap:8, h:300, base:50, selecao: selDe(pg), dica:true, rotuloDica:"Valor fechado"}),
+      [{nome:"Valor fechado na semana", cor:"var(--s3)"}], pg, pgComFechado);
     avisoSel("xf-graf", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComFechado);
   }
   segmentado(el("xf-esc"), v => { escCF = v; selDe(pg).clear(); pgComFechado(); });
 
   const sv = servicosDo(rows);
   const gm = agrupa(sv, s => s.nome, {v: s => s.valor}).sort((a,b) => b.v - a.v);
-  el("xf-srv").innerHTML = gBarras(gm.map(x => ({rot:x.k, val:x.v, txt:rsC(x.v), cor:"var(--s4)"})),
-    {bw:48, gap:12, h:260, base:52, legenda:[{nome:"Valor fechado por modalidade", cor:"var(--s4)"}]});
+  põe("xf-srv", gBarrasH(gm.map(x => ({rot:x.k, val:x.v, txt:rsC(x.v), chave:x.k})),
+    {rotL:170, w:1100, dica:true, rotuloDica:"Valor fechado", selecao: selG("fmod")}),
+    [{nome:"Valor fechado por modalidade", cor:"var(--s1)"}]);
+  clique("xf-srv", "fmod", pgComFechado);
+  avisoG("xf-srv", "fmod", x => x, pgComFechado);
 
-  const lista = rows.slice().sort((a,b) => b[DFE].localeCompare(a[DFE]) || N(b[VFEC]) - N(a[VFEC]));
-  el("xf-tab").innerHTML = tabela(
-    ["Cliente","Responsável","Serviço","Cidade","Estado","Valor fechado","Fechamento"],
-    lista.map(r => [cli(r), esc(resp(r)), esc(srv(r)), esc(cidade(r)), esc(uf(r)),
+  /* a modalidade escolhida no gráfico recorta a lista de contratos abaixo */
+  const sm = selG("fmod");
+  const comMod = sm.size
+    ? rows.filter(r => SERVICOS.some(s => s.r === r && s.valor !== null && sm.has(s.nome)))
+    : rows;
+  const lista = comMod.slice().sort((a,b) => b[DFE].localeCompare(a[DFE]) || N(b[VFEC]) - N(a[VFEC]));
+  el("xf-tab").innerHTML = `<div class="tab-cheia">` + tabela(
+    ["Cliente","Responsável","Serviço","Cidade","Valor fechado","Fechamento"],
+    lista.map(r => [cli(r), esc(resp(r)), esc(srv(r)), esc(cidadeUF(r)),
                     rsC(N(r[VFEC])), brData(r[DFE])]),
-    lista.length ? ["Total","","","","", rsC(soma(lista, r => N(r[VFEC]))), nf(lista.length) + " contratos"] : null);
+    lista.length ? ["Total","","","", rsC(soma(lista, r => N(r[VFEC]))), nf(lista.length) + " contratos"] : null)
+    + `</div>`;
 }
 
 /* ============================================================
@@ -6895,11 +7029,17 @@ function pgComMetas(){
   const metas = metasDo(pg);
   const meta = metas.reduce((a,m) => a + N(m[1]), 0);
   const fech = soma(rows, vfec);
+  const dif = fech - meta, bom = dif >= 0;
+  const cor = bom ? VERDE : VERMELHO;
+  const pintado = s => `<span style="color:${cor}">${s}</span>`;
+  const pctDif = meta ? Math.abs(dif) / meta : 0;
   el("xg-kpis").innerHTML =
       kpi("Valor fechado", rsC(fech), `${nf(rows.length)} contratos`)
     + kpi("Meta do período", rsC(meta), `${nf(metas.length)} semanas de meta`)
-    + kpi("Atingimento", meta ? pct1(fech/meta) : "—", fech >= meta ? "meta batida" : "falta " + rsC(meta - fech))
-    + kpi("Diferença", rsC(fech - meta), fech >= meta ? "acima da meta" : "abaixo da meta");
+    + kpi("Atingimento", meta ? pintado(pct1(fech/meta)) : "—",
+          meta ? (bom ? "meta batida" : "falta " + rsC(meta - fech)) : "sem meta no recorte")
+    + kpi("Acima / abaixo da meta", pintado(rsC(dif)),
+          meta ? pintado(`${bom ? "+" : "−"}${pct1(pctDif)}`) + (bom ? " acima da meta" : " abaixo da meta") : "");
 
   /* meta e fechado mês a mês */
   const mm = new Map();
@@ -6908,22 +7048,30 @@ function pgComMetas(){
   rows.forEach(r => pon(mesK(r[DFE]), "f", vfec(r)));
   const g = [...mm.values()].sort((a,b) => a.k.localeCompare(b.k));
   const umAno = new Set(g.map(x => x.k.slice(0,4))).size === 1;
-  el("xg-mes").innerHTML = gGrupos(g.map(x => ({
-      rot: rotMes(x.k, umAno), vals: [x.m, x.f], txts: [rsC(x.m), rsC(x.f)],
-      pilula: {txt: x.m ? pct1(x.f/x.m) : "—", bom: x.f >= x.m}})),
-    [{nome:"Meta", cor:"var(--s2)"}, {nome:"Valor fechado", cor:"var(--s1)"}],
-    {h:320, bw:30});
+  const serMeta = [{nome:"Meta", cor:"var(--s2)"}, {nome:"Valor fechado", cor:"var(--s1)"}];
+  põe("xg-mes", gGrupos(g.map(x => ({
+      rot: rotMes(x.k, umAno), chave: x.k, vals: [x.m, x.f], txts: [rsC(x.m), rsC(x.f)],
+      pilula: {txt: x.m ? pct1(x.f/x.m) : "—", cor: x.f >= x.m ? VERDE : VERMELHO,
+               bom: x.f >= x.m}})),
+    serMeta, {h:320, bw:30, semLegenda: true, dica:true}), serMeta);
 
   /* acumulado */
   let am = 0, af = 0;
   const rots = g.map(x => rotMes(x.k, umAno));
   const accM = g.map(x => (am += x.m));
   const accF = g.map(x => (af += x.f));
-  el("xg-acum").innerHTML = gLinhas(rots, [
+  põe("xg-acum", gLinhas(rots, [
       {nome:"Meta acumulada", cor:"var(--s2)", vals: accM, fmt: rsC, tracejada:true},
       {nome:"Fechado acumulado", cor:"var(--s1)", vals: accF, fmt: rsC}],
-    {h:300});
-  ligaDica(el("xg-acum"));
+    {h:300,
+     /* o pop-up ganha o quanto se está acima ou abaixo da meta naquele ponto.
+        O prefixo {pos}/{warn} é lido pelo ligaDica e vira a cor. */
+     extra: i => {
+       const d = accF[i] - accM[i], ok = d >= 0;
+       return `Acima / abaixo|{${ok ? "bom" : "ruim"}}${ok ? "+" : "−"}`
+            + `${pct1(accM[i] ? Math.abs(d)/accM[i] : 0)} (${rsC(d)})`;
+     }, semLegenda: true}),
+    [{nome:"Meta acumulada", cor:"var(--s2)"}, {nome:"Fechado acumulado", cor:"var(--s1)"}]);
 
   el("xg-tab").innerHTML = tabela(["Mês","Meta","Fechado","Diferença","Atingimento","Meta acum.","Fechado acum."],
     g.map((x,i) => [rotMes(x.k, umAno), rsC(x.m), rsC(x.f),
@@ -6935,9 +7083,21 @@ function pgComMetas(){
 /* ============================================================
    REGISTRO
    ============================================================ */
+/* ---------- o fechado do comercial, para o Panorama geral ----------
+   O Panorama é desenhado pelo js-fin, que roda ANTES deste arquivo. Ele
+   consulta window.COM_API na hora de desenhar, então a ordem não atrapalha.
+   «no» é o teste de data do recorte do Panorama, aplicado à data de
+   FECHAMENTO do contrato — a mesma régua das telas do comercial. */
+window.COM_API = {
+  temDados: () => TEM,
+  fechado(no){
+    const f = L.filter(r => r[DFE] && ehFechado(r) && (!no || no(r[DFE])));
+    return {valor: soma(f, r => N(r[VFEC])), contratos: f.length};
+  },
+};
+
 const TELAS = {
   "com-consultas":   pgComConsultas,
-  "com-dia":         pgComDia,
   "com-equivalentes":pgComEquiv,
   "com-propostas":   pgComPropostas,
   "com-lista":       pgComLista,
@@ -8245,8 +8405,17 @@ function pgPanoramaGeral(){
   /* os cartões são do PERÍODO — são eles que batem com as outras telas */
   /* os cartões são botões: clicar recorta a tabela pelas obras daquele estágio */
   const bt = (id, rot, val, sub) => kpi(rot, val, sub, {sel: id, ativo: PN_SEL === id});
+  /* O comercial abre a fileira: é o começo da esteira — fechamos, produzimos,
+     medimos, faturamos, recebemos. Vem do pacote do comercial, pela data de
+     FECHAMENTO do contrato, e não é clicável porque o filtro de obra desta tela
+     é da produção e das medições, não da carteira comercial. */
+  const noDia = d => !inst.atual().datas.size || (!!d && inst.atual().datas.has(d));
+  const API = window.COM_API;
+  const fc = (API && API.temDados()) ? API.fechado(noDia) : null;
   el("pn-kpis").innerHTML =
-      bt("prod", "Produzido", rsC(totPer.prod), "receita dos serviços executados no período")
+      (fc ? kpi("Fechado", rsC(fc.valor), `${nf(fc.contratos)} contratos no período`)
+          : kpi("Fechado", "—", "sem dados do comercial no servidor"))
+    + bt("prod", "Produzido", rsC(totPer.prod), "receita dos serviços executados no período")
     + bt("med", "Medido", rsC(totPer.med), "valor revisado, na data da revisão")
     + bt("fat", "Faturado", rsC(totPer.fat), "valor aprovado, na data da nota")
     + bt("rec", "Recebido", rsC(totPer.rec), "líquido recebido, na data do pagamento");
