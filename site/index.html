@@ -2435,6 +2435,14 @@ body.escolhendo{overflow:hidden}
     </div>
   </div>
 
+  <section class="panel">
+    <header>
+      <h2>Evolução da gratificação</h2>
+      <p class="hint">Quanto da receita voltou à equipe em cada fechamento. Mostra o histórico completo — não muda com os filtros acima. Passe o mouse para ver o valor pago e a receita do fechamento.</p>
+    </header>
+    <div class="rolagem-x"><div class="graf" id="ev-perc"></div></div>
+  </section>
+
   <div class="kpis" id="kpis"></div>
 
   <section class="panel ficha" id="ficha" hidden></section>
@@ -2927,8 +2935,56 @@ function detalhe(p){
 const SETA = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
   '<path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+/* ---------- evolução por fechamento ----------
+   Uma linha com o % da gratificação sobre a receita, um ponto por fechamento.
+   De propósito lê LINHAS (a base inteira) e não o recorte dos filtros: evolução
+   só se enxerga com vários pontos, e com um período filtrado a linha viraria um
+   ponto só. O % usa exatamente a mesma conta do cartão "Sobre a receita"
+   (calcular), aplicada a cada fechamento, para os números baterem. */
+const fimCurto = ls => {
+  const ff = (ls.find(r => r.ff) || {}).ff;
+  return ff ? ff.slice(8,10) + "/" + ff.slice(5,7) + "/" + ff.slice(2,4) : "—";
+};
+
+let evoTenta = 0;
+function desenhaEvolucao(){
+  const box = el("ev-perc"), G = window.GRAF;
+  if(!box) return;
+  /* este bloco roda a primeira vez durante a injeção dos scripts, antes de o
+     js-app publicar window.GRAF. Em vez de ficar sem gráfico até o primeiro
+     filtro, espera o desenho ficar disponível e tenta de novo. */
+  if(!G){ if(evoTenta++ < 40) setTimeout(desenhaEvolucao, 50); return; }
+  evoTenta = 0;
+  const porF = new Map();
+  LINHAS.forEach(r => {
+    if(!r.f) return;
+    if(!porF.has(r.f)) porF.set(r.f, {nome:r.f, ini:r.fi || "9999", linhas:[]});
+    porF.get(r.f).linhas.push(r);
+  });
+  const fechs = [...porF.values()].sort((a,b) => String(a.ini).localeCompare(String(b.ini)));
+  /* fechamento sem Receita Total lançada na planilha não tem % — entraria como
+     zero e achataria a linha inteira. Fica de fora até a receita existir. */
+  const pts = fechs.map(o => {
+    const d = calcular(o.linhas);
+    return {rot:fimCurto(o.linhas), nome:o.nome, perc:d.perc, total:d.total, receita:d.receita};
+  }).filter(p => p.receita > 0);
+  if(pts.length < 2){
+    box.innerHTML = G.vazio("Ainda não dá para desenhar a evolução: só "
+      + (pts.length ? "um fechamento tem" : "fechamentos sem") + " Receita Total lançada na planilha.");
+    return;
+  }
+  box.innerHTML = G.gLinhas(
+    pts.map(p => p.rot),
+    [{nome:"% sobre a receita", cor:"var(--s1)", vals:pts.map(p => p.perc), fmt: v => pct(v)}],
+    {h:240, semLegenda:true,
+     extra: i => `Fechamento|${pts[i].nome}§Gratificação paga|R$ ${brl(pts[i].total)}`
+               + `§Receita do fechamento|R$ ${brl(pts[i].receita)}`});
+  G.ligaDica(box);
+}
+
 function render(rows, rotulo){
   const d = calcular(rows);
+  desenhaEvolucao();
 
   /* com um colaborador filtrado, a receita deixa de ser legível: ela pertence ao
      serviço, não à pessoa, e as obras dele quase sempre tinham mais gente junto.
