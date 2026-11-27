@@ -2723,11 +2723,20 @@ function calcular(rows){
   rows.forEach(r => {
     if(!r.co) return;
     let p = pessoas.get(r.co);
-    if(!p){ p = {nome:r.co, cargo:r.cg, funcao:r.fn, total:0, desl:0, dias:new Set(), serv:new Map(), linhas:[]}; pessoas.set(r.co,p); }
+    if(!p){ p = {nome:r.co, cargo:r.cg, funcao:r.fn, total:0, desl:0, dias:new Set(), serv:new Map(), quebra:new Map(), linhas:[]}; pessoas.set(r.co,p); }
     p.total += r.tt; p.desl += r.de; p.linhas.push(r);
     if(r.tp === "Produção"){
       if(r.dt) p.dias.add(r.dt);
-      if(r.sv && r.q > 0) p.serv.set(r.sv, (p.serv.get(r.sv)||0) + r.q);
+      if(r.sv && r.q > 0){
+        p.serv.set(r.sv, (p.serv.get(r.sv)||0) + r.q);
+        /* quebra por serviço: o chip continua mostrando o total pago na
+           modalidade e a divisão cravação/descravação vai no rótulo do mouse. */
+        if(r.cr || r.ds){
+          const k = p.quebra.get(r.sv) || {cr:0, ds:0};
+          k.cr += (r.cr || 0); k.ds += (r.ds || 0);
+          p.quebra.set(r.sv, k);
+        }
+      }
     }
   });
 
@@ -2881,6 +2890,9 @@ function ficha(p){
 
 function detalhe(p){
   const dia = s => s ? s.slice(8,10) + "/" + s.slice(5,7) : "—";
+  /* divisão cravação/descravação da linha; só aparece quando a planilha trouxe */
+  const qb = r => (r.cr || r.ds)
+    ? `<span class="km">${brl0(r.cr || 0)} crav. · ${brl0(r.ds || 0)} descr.</span>` : "";
   const rs = p.linhas.slice().sort((a,b) => (a.dt || "9999").localeCompare(b.dt || "9999"));
   const linhas = rs.map(r => {
     if(r.tp !== "Produção") return `
@@ -2896,7 +2908,7 @@ function detalhe(p){
         <td class="l obra"><b>${r.cl || "—"}</b>${r.ci ? `<span class="km">${r.ci}</span>` : ""}</td>
         <td class="l mono">${r.mq || "—"}</td>
         <td class="l" title="${porExtenso(r.sv)}">${SERVICOS[r.sv] || r.sv || "—"}</td>
-        <td class="mono">${r.q ? brl0(r.q) : "—"}</td>
+        <td class="mono">${r.q ? brl0(r.q) : "—"}${qb(r)}</td>
         <td class="mono">${r.tt ? brl(r.tt) : "—"}${extra}</td>
       </tr>`;
   }).join("");
@@ -2977,7 +2989,11 @@ function render(rows, rotulo){
   el("people").innerHTML = d.pessoas.map((p, i) => {
     const foto = fotoDe(p.nome);
     const chips = [...p.serv.entries()].sort((a,b)=>b[1]-a[1])
-      .map(([s,q]) => `<span class="chip" title="${porExtenso(s)}">${SERVICOS[s]||s} <b>${brl0(q)}</b></span>`).join("");
+      .map(([s,q]) => {
+        const k = p.quebra && p.quebra.get(s);
+        const det = k ? ` · ${brl0(k.cr)} cravação · ${brl0(k.ds)} descravação` : "";
+        return `<span class="chip" title="${porExtenso(s)}${det}">${SERVICOS[s]||s} <b>${brl0(q)}</b></span>`;
+      }).join("");
     return `
     <div class="p">
       <div class="avcol">
@@ -3350,9 +3366,10 @@ const DE_PARA = {
   "Nº Obra":"ob","Nome Obra":"cl","Endereço":"ci","Serviço":"sv","Colaborador":"co","Cargo":"cg",
   "Função":"fn","Qtd Paga":"q","Gratificação Produção (R$)":"gp","Bônus Sem Equipe (R$)":"bo",
   "Deslocamento (R$)":"de","KM Rodoviário":"km","Trechos":"tr","Tipo de Lançamento":"tp",
-  "Total (R$)":"tt","Receita Total":"rc","Produção (un.)":"pr"
+  "Total (R$)":"tt","Receita Total":"rc","Produção (un.)":"pr",
+  "Cravação":"cr","Descravação":"ds"
 };
-const NUMS = new Set(["q","gp","bo","de","km","tr","tt","rc","pr"]);
+const NUMS = new Set(["q","gp","bo","de","km","tr","tt","rc","pr","cr","ds"]);
 
 if(el("file")) el("file").addEventListener("change", async ev => {
   const arq = ev.target.files[0];
@@ -5030,8 +5047,12 @@ const DE_PARA_F = {"Fechamento":"f","Fechamento Início":"fi","Fechamento Fim":"
   "Máquina":"mq","Nº Obra":"ob","Nome Obra":"cl","Serviço":"sv","Colaborador":"co","Cargo":"cg",
   "Função":"fn","Qtd Paga":"q","Gratificação Produção (R$)":"gp","Bônus Sem Equipe (R$)":"bo",
   "Deslocamento (R$)":"de","KM Rodoviário":"km","Trechos":"tr","Tipo de Lançamento":"tp",
-  "Total (R$)":"tt","Receita Total":"rc","Produção (un.)":"pr"};
-const NUM_F = new Set(["q","gp","bo","de","km","tr","tt","rc","pr"]);
+  "Total (R$)":"tt","Receita Total":"rc","Produção (un.)":"pr",
+  /* SAP é pago numa única modalidade, mas cravação e descravação são serviços
+     diferentes. Estas duas colunas são OPCIONAIS (ver COLS_FECH abaixo): um
+     arquivo de Fechamentos antigo, sem elas, continua importando — nu() devolve 0. */
+  "Cravação":"cr","Descravação":"ds"};
+const NUM_F = new Set(["q","gp","bo","de","km","tr","tt","rc","pr","cr","ds"]);
 const DATA_F = new Set(["fi","ff","dt"]);
 
 const aba = (wb, nome, teste) => wb.Sheets[nome]
@@ -5069,7 +5090,8 @@ const COLS_CONS = ["Data", "Máquina", "Nº Obra", "Nome Obra", "Endereço", "Mo
   "Desmob. Equipe (R$)", "Diária de Integração (R$)", "Elaboração de Documentos (R$)",
   "Outros (R$)", "Horas (R$)", "Receita Total", "Diária Improdutiva (R$)",
   "Diesel (R$)", "Alimentação (R$)", "Hospedagem (R$)", ...COLS_CUSTO];
-const COLS_FECH = Object.keys(DE_PARA_F);
+const OPC_F = new Set(["Cravação", "Descravação"]);   /* não exigidas na conferência */
+const COLS_FECH = Object.keys(DE_PARA_F).filter(c => !OPC_F.has(c));
 const COLS_ORS  = ["Data", "Tipo de Ensaio", "Receita Total"];
 const COLS_OSQ  = ["Modalidade", "Mês", "Seq's"];
 
