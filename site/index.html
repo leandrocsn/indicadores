@@ -1179,14 +1179,14 @@ body.escolhendo{overflow:hidden}
       <button class="nav" type="button" data-pg="margem-real"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9h9Z"/></svg><span>Margem real</span><span class="cad aviso" title="Em construção">&#9888;&#65039;</span></button>
       <button class="nav" type="button" data-pg="margem-comp"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v16M15 4v16M4 9h16M4 15h16"/></svg><span>Comparativo teórico e real</span><span class="cad aviso" title="Em construção">&#9888;&#65039;</span></button>
       <div class="navgrupo">Pessoas</div>
+      <button class="nav" type="button" data-pg="fotos"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Fotos da equipe</span></button>
       <button class="nav" type="button" data-pg="gratificacao"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10V7a6 6 0 1 1 12 0v3M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z"/></svg><span>Gratificação</span><span class="cad" title="Acesso restrito">&#128274;</span></button>
+      <div class="navgrupo">Sistema</div>
+      <button class="nav" type="button" data-pg="dados"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4M8 13h8M8 17h5"/></svg><span>Atualização de dados</span></button>
+      <button class="nav" type="button" data-pg="usuarios"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg><span>Usuários e permissões</span></button>
     </nav>
     <div class="quem-sou" id="quem-sou"></div>
-    <button class="voltar-apps" id="btn-apps" type="button" title="Escolher outra aplicação">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h7V3H3zM3 21h7v-6H3zM14 21h7V11h-7zM14 3v6h7V3z"/></svg><span>Aplicações</span>
-    </button>
-    <button class="sair" id="btn-sair" type="button" title="Sair da plataforma">
+        <button class="sair" id="btn-sair" type="button" title="Sair da plataforma">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
            stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
       <path d="m16 17 5-5-5-5M21 12H9"/></svg><span>Sair</span>
@@ -2252,6 +2252,16 @@ body.escolhendo{overflow:hidden}
 
 
   <!-- ======================= DADOS ======================= -->
+  <section class="pagina" id="pg-fotos">
+    <div class="wrap">
+      <div class="cab"><div>
+        <h1>Fotos da equipe</h1>
+        <p>Os retratos que aparecem no painel de gratificação.</p>
+      </div></div>
+      <div id="fot-aqui"></div>
+    </div>
+  </section>
+
   <section class="pagina" id="pg-dados">
     <div class="wrap">
       <div class="cab">
@@ -2265,7 +2275,7 @@ body.escolhendo{overflow:hidden}
       <p class="bloco-p">Planilhas que mudam a cada fechamento.</p>
       <div class="grade g2" id="dd-frequente"></div>
 
-      <h2 class="bloco-t">Metas anuais</h2>
+      <h2 class="bloco-t" id="dd-anual-t">Metas anuais</h2>
       <p class="bloco-p">Orçamentos de produção. Trocados uma vez por ano, quando a meta é revisada.</p>
       <div class="grade g2" id="dd-anual"></div>
 
@@ -5773,7 +5783,8 @@ function monta(){
           </div>
         </div>`).join("")}
     </div>`;
-  pub.parentNode.insertBefore(caixa, pub);
+  /* os uploads ficam todos juntos, antes das metas anuais */
+  pub.parentNode.insertBefore(caixa, el("dd-anual-t") || pub);
 
   caixa.querySelectorAll("[data-medsobe]").forEach(b => {
     b.onclick = () => caixa.querySelector(`[data-medarq="${b.dataset.medsobe}"]`).click();
@@ -6004,17 +6015,14 @@ const ESTILO = `
 </style>`;
 
 function monta(){
-  const pag = el("pg-dados");
-  if(!pag || el("fot-bloco")) return;
-  const pub = pag.querySelector(".publicar");
-  if(!pub) return;
+  /* as fotos passaram a ter tela própria, no grupo Pessoas */
+  const alvo = el("fot-aqui");
+  if(!alvo || el("fot-bloco")) return;
   const caixa = document.createElement("div");
   caixa.id = "fot-bloco";
   caixa.innerHTML = ESTILO + `
-    <h2 class="bloco-t">Fotos da equipe</h2>
-    <p class="bloco-p">Os retratos que aparecem no painel de gratificação. A lista vem dos
-       próprios fechamentos: quem entrar num fechamento novo aparece aqui automaticamente.
-       <b>A foto é gravada na hora</b> — não precisa clicar em Salvar no servidor.</p>
+    <p class="bloco-p">A lista vem dos próprios fechamentos: quem entrar num fechamento novo
+       aparece aqui sozinho. <b>A foto é gravada na hora</b> — não precisa clicar em Salvar.</p>
     <div class="painel">
       <div class="fot-topo">
         <input class="fot-busca" id="fot-busca" type="search" placeholder="Procurar colaborador…">
@@ -6025,7 +6033,7 @@ function monta(){
       <p class="fot-msg" id="fot-msg"></p>
     </div>
     <input type="file" accept="image/png,image/jpeg,image/webp" hidden id="fot-arq">`;
-  pub.parentNode.insertBefore(caixa, pub);
+  alvo.appendChild(caixa);
 
   el("fot-busca").oninput = pinta;
   el("fot-migra").onclick = migra;
@@ -6133,6 +6141,7 @@ async function migra(){
   pinta(); repinta();
 }
 
+window.PAINEL.PAGINAS.fotos = monta;
 if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", monta);
 else monta();
 })();
@@ -6260,7 +6269,7 @@ function monta(){
         <span class="arq-vazio">Nenhum arquivo enviado — o painel segue com o comercial atual.</span>
       </div>
     </div>`;
-  pub.parentNode.insertBefore(caixa, pub);
+  pub.parentNode.insertBefore(caixa, el("dd-anual-t") || pub);
   caixa.querySelector("[data-comsobe]").onclick = () => caixa.querySelector("[data-comarq]").click();
   caixa.querySelector("[data-comarq]").onchange = ev => {
     const f = ev.target.files && ev.target.files[0];
@@ -8749,7 +8758,8 @@ function ajustarMenu(papel){
     if(b) b.remove();
   };
   if(papel !== "admin" && papel !== "gestao") some("gratificacao");
-  /* atualização de dados e usuários saíram do menu: moram na tela de aplicações */
+  /* atualização de dados, usuários e fotos voltaram para o menu: só administrador */
+  if(papel !== "admin"){ some("dados"); some("usuarios"); some("fotos"); }
 
   /* título de grupo que ficou sem nenhum item embaixo também sai */
   const filhos = [...document.querySelectorAll("#menu > *")];
@@ -8817,8 +8827,8 @@ async function entrarNoPainel(){
     document.body.classList.remove("entrando");
     const ent = el("entrada");
     if(ent) ent.setAttribute("aria-hidden", "true");
-    /* antes do painel, a pessoa escolhe a aplicação */
-    if(window.MOSTRAR_APPS) window.MOSTRAR_APPS();
+    /* o painel abre direto no Panorama geral: não há mais escolha de aplicação */
+    if(window.PAINEL) window.PAINEL.vaiPara("panorama-geral");
     avisarCarga();
     if(window.SEM_DADOS){
       const m = el("dd-msg");
