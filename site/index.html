@@ -2431,17 +2431,10 @@ body.escolhendo{overflow:hidden}
     </div>
     <div class="fgrupo fim">
       <span class="eyebrow" id="f-contagem"></span>
+      <button class="btn" id="ev-ver" type="button" aria-expanded="false" aria-controls="ev-bloco">Mostrar evolução</button>
       <button class="btn limpar" id="f-limpar" type="button">Limpar filtros</button>
     </div>
   </div>
-
-  <section class="panel">
-    <header>
-      <h2>Evolução da gratificação</h2>
-      <p class="hint">Quanto da receita voltou à equipe em cada fechamento. Mostra o histórico completo — não muda com os filtros acima. Passe o mouse para ver o valor pago e a receita do fechamento.</p>
-    </header>
-    <div class="rolagem-x"><div class="graf" id="ev-perc"></div></div>
-  </section>
 
   <div class="kpis" id="kpis"></div>
 
@@ -2487,6 +2480,11 @@ body.escolhendo{overflow:hidden}
       </section>
     </div>
   </div>
+
+  <section class="panel" id="ev-bloco" hidden>
+    <header><h2>Evolução da gratificação</h2></header>
+    <div class="rolagem-x"><div class="graf" id="ev-perc"></div></div>
+  </section>
 
   <p class="foot" id="foot"></p>
 </div>
@@ -2941,15 +2939,61 @@ const SETA = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-h
    só se enxerga com vários pontos, e com um período filtrado a linha viraria um
    ponto só. O % usa exatamente a mesma conta do cartão "Sobre a receita"
    (calcular), aplicada a cada fechamento, para os números baterem. */
-const fimCurto = ls => {
+const fimCurto = (ls, nome) => {
   const ff = (ls.find(r => r.ff) || {}).ff;
-  return ff ? ff.slice(8,10) + "/" + ff.slice(5,7) + "/" + ff.slice(2,4) : "—";
+  if(ff) return ff.slice(8,10) + "/" + ff.slice(5,7) + "/" + ff.slice(2,4);
+  /* fechamento ainda em aberto não tem data fim na planilha: usa a do nome */
+  const fim = String(nome || "").split(/\s+a\s+/)[1], pe = fim ? fim.split("-") : [];
+  return pe.length === 3 ? pe[0] + "/" + pe[1] + "/" + pe[2].slice(2) : "—";
 };
+
+/* Desenho próprio. O gLinhas do painel só escreve o valor do último ponto, e
+   mexer nele mudaria os gráficos do comercial e do financeiro. Aqui cada ponto
+   mostra o número, e a faixa do mouse continua igual à dos outros gráficos. */
+const PASSOS = [0.05,0.1,0.2,0.25,0.3,0.4,0.5,0.6,0.75,1,1.5,2,2.5,3,4,5,10];
+function desenhoEvo(pts, G, larg){
+  const n = pts.length, h = 340, topo = 42, base = 56, esq = 62, dir = 26;
+  /* o desenho nasce do tamanho da caixa: assim ele preenche o painel sem o CSS
+     ter de encolher nada (é o .graf{width:100%} que reduzia tudo junto antes).
+     Com muitos fechamentos o passo trava no mínimo e aí sim o gráfico encolhe. */
+  const vao = Math.max((larg || 0) - esq - dir, 320);
+  const passoX = Math.max(46, Math.min(86, vao / Math.max(n - 1, 1)));
+  const w = Math.max(esq + dir + passoX * (n - 1), 560);
+  const bruto = Math.max(...pts.map(p => p.perc)) * 1.02 / 4;
+  const passo = PASSOS.find(x => x >= bruto) || Math.ceil(bruto);
+  const teto = passo * 4 || 1;
+  const alt = h - topo - base;
+  const X = i => n === 1 ? esq + (w - esq - dir)/2 : esq + i * passoX;
+  const Y = v => topo + alt - (v / teto) * alt;
+  const umaCasa = v => v.toLocaleString("pt-BR", {minimumFractionDigits:1, maximumFractionDigits:1}) + "%";
+  let s = "";
+  for(let g = 0; g <= 4; g++){
+    const v = passo * g, y = Y(v);
+    s += `<line x1="${esq - 12}" x2="${w - 8}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"></line>`
+       + `<text x="${esq - 18}" y="${y + 4}" text-anchor="end" style="font-size:11.5px; fill:var(--ink-3)">${umaCasa(v)}</text>`;
+  }
+  let d = "";
+  pts.forEach((p, i) => { d += (i ? " L " : "M ") + X(i) + " " + Y(p.perc); });
+  s += `<path d="${d}" fill="none" stroke="var(--s1)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></path>`;
+  pts.forEach((p, i) => {
+    s += `<circle cx="${X(i)}" cy="${Y(p.perc)}" r="4" fill="var(--surface)" stroke="var(--s1)" stroke-width="2.2"></circle>`
+       + `<text x="${X(i)}" y="${Y(p.perc) - 14}" text-anchor="middle" style="font-size:12px; font-weight:600; fill:var(--s1)">${pct(p.perc)}</text>`
+       + `<text x="${X(i)}" y="${h - base + 24}" text-anchor="middle" style="font-size:11.5px; fill:var(--ink-3)">${G.esc(p.rot)}</text>`;
+  });
+  const meia = n > 1 ? (X(1) - X(0))/2 : w/2;
+  pts.forEach((p, i) => {
+    const dados = `% sobre a receita|${pct(p.perc)}§Fechamento|${p.nome}`
+                + `§Gratificação paga|R$ ${brl(p.total)}§Receita do fechamento|R$ ${brl(p.receita)}`;
+    s += `<rect class="faixa" x="${Math.max(X(i) - meia, 0)}" y="0" width="${meia*2}" height="${h}"`
+       + ` fill="transparent" pointer-events="all" data-rot="${G.esc(p.rot)}" data-linha="${i}" data-dados="${G.esc(dados)}"></rect>`;
+  });
+  return G.svg(w, h, s);
+}
 
 let evoTenta = 0;
 function desenhaEvolucao(){
-  const box = el("ev-perc"), G = window.GRAF;
-  if(!box) return;
+  const box = el("ev-perc"), G = window.GRAF, bloco = el("ev-bloco");
+  if(!box || (bloco && bloco.hidden)) return;   /* fechado: não gasta desenho */
   /* este bloco roda a primeira vez durante a injeção dos scripts, antes de o
      js-app publicar window.GRAF. Em vez de ficar sem gráfico até o primeiro
      filtro, espera o desenho ficar disponível e tenta de novo. */
@@ -2966,21 +3010,24 @@ function desenhaEvolucao(){
      zero e achataria a linha inteira. Fica de fora até a receita existir. */
   const pts = fechs.map(o => {
     const d = calcular(o.linhas);
-    return {rot:fimCurto(o.linhas), nome:o.nome, perc:d.perc, total:d.total, receita:d.receita};
-  }).filter(p => p.receita > 0);
+    return {rot:fimCurto(o.linhas, o.nome), nome:o.nome, perc:d.perc, total:d.total, receita:d.receita};
+  }).filter(p => p.receita > 0 && p.total > 0);
   if(pts.length < 2){
     box.innerHTML = G.vazio("Ainda não dá para desenhar a evolução: só "
       + (pts.length ? "um fechamento tem" : "fechamentos sem") + " Receita Total lançada na planilha.");
     return;
   }
-  box.innerHTML = G.gLinhas(
-    pts.map(p => p.rot),
-    [{nome:"% sobre a receita", cor:"var(--s1)", vals:pts.map(p => p.perc), fmt: v => pct(v)}],
-    {h:240, semLegenda:true,
-     extra: i => `Fechamento|${pts[i].nome}§Gratificação paga|R$ ${brl(pts[i].total)}`
-               + `§Receita do fechamento|R$ ${brl(pts[i].receita)}`});
+  box.innerHTML = desenhoEvo(pts, G, box.clientWidth);
   G.ligaDica(box);
 }
+
+if(el("ev-ver")) el("ev-ver").addEventListener("click", () => {
+  const bl = el("ev-bloco"), b = el("ev-ver"), mostrar = bl.hidden;
+  bl.hidden = !mostrar;
+  b.textContent = mostrar ? "Ocultar evolução" : "Mostrar evolução";
+  b.setAttribute("aria-expanded", mostrar ? "true" : "false");
+  if(mostrar){ desenhaEvolucao(); bl.scrollIntoView({behavior:"smooth", block:"center"}); }
+});
 
 function render(rows, rotulo){
   const d = calcular(rows);
