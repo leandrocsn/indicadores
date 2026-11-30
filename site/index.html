@@ -531,6 +531,9 @@ select.sel{
 .dica span{display:flex; gap:12px; justify-content:space-between; font-variant-numeric:tabular-nums; color:var(--ink)}
 .dica i{font-style:normal; color:var(--ink-2)}
 .graf .faixa{cursor:crosshair}
+/* a faixa cobre a coluna inteira: sem isto, passar o mouse deixaria de
+   acender a barra como acendia antes. Agora a coluna toda acende. */
+.graf .faixa.clicavel:hover{fill:var(--s1); fill-opacity:.07}
 
 /* ============================================================
    TELA DE ENTRADA
@@ -3703,11 +3706,14 @@ function gBarras(itens, o){
        + (it.rot2 ? `<text class="eixo2" x="${x+bw/2}" y="${h-base+30}" text-anchor="middle">${esc(it.rot2)}</text>` : "")
        + `</g>`;
   });
-  /* faixa de leitura: só quando quem chamou pede, para nenhuma tela antiga mudar */
-  if(o.dica) itens.forEach((it, i) => {
+  /* faixa de leitura em todo gráfico (semDica é a saída, não mais a entrada).
+     Quando a coluna tem chave, a faixa leva a mesma chave: o clique passa a
+     valer na coluna inteira e continua caindo no ligaSel de sempre. */
+  if(!o.semDica) itens.forEach((it, i) => {
     const x = gap + i*(bw+gap);
-    s += `<rect class="faixa" x="${x - gap/2}" y="0" width="${bw+gap}" height="${h}" fill="transparent"`
-       + ` pointer-events="all" data-rot="${esc(it.rot + (it.rot2 ? " " + it.rot2 : ""))}" data-linha="${i}"`
+    s += `<rect class="faixa${it.chave ? " clicavel" : ""}" x="${x - gap/2}" y="0" width="${bw+gap}" height="${h}"`
+       + (it.chave ? ` data-sel="${esc(String(it.chave))}"` : "")
+       + ` fill="transparent" pointer-events="all" data-rot="${esc(it.rot + (it.rot2 ? " " + it.rot2 : ""))}" data-linha="${i}"`
        + ` data-dados="${esc((o.rotuloDica || "Valor") + "|" + it.txt)}"></rect>`;
   });
   return svg(w, h, s) + (o.legenda ? legenda(o.legenda) : "");
@@ -3747,6 +3753,14 @@ function gSobre(itens, o){
       s += `<text class="eixo2" x="${x}" y="${h-base+40}" text-anchor="start">${esc(it.sub)}</text>`;
       mesAnt = it.sub;
     }
+  });
+  if(!o.semDica) itens.forEach((it, i) => {
+    const x = gap + i*(bw+gap), u = it.cap ? it.real/it.cap : 0;
+    s += `<rect class="faixa${it.chave ? " clicavel" : ""}" x="${x - gap/2}" y="0" width="${bw+gap}" height="${h}"`
+       + (it.chave ? ` data-sel="${esc(String(it.chave))}"` : "")
+       + ` fill="transparent" pointer-events="all" data-rot="${esc(it.rot + (it.sub ? " \u00b7 " + it.sub : ""))}" data-linha="${i}"`
+       + ` data-dados="${esc("Realizado|" + it.txtReal + "\u00a7Capacidade instalada|" + it.txtCap
+            + "\u00a7Uso da capacidade|" + (it.txtPct || pct(u)))}"></rect>`;
   });
   return svg(w, h, s)
     + legenda(o.legenda || [{nome:"Capacidade instalada", cor:"var(--surface-3)"},
@@ -3793,11 +3807,12 @@ function gGrupos(grupos, series, o){
     s += `<text class="eixo" x="${x0+gw/2}" y="${h-base+34}" text-anchor="middle">${esc(g.rot)}</text>`;
     if(g.chave || apaga) s += `</g>`;
   });
-  /* faixa de leitura: só quando quem chamou pede, para nenhuma tela antiga mudar */
-  if(o.dica) grupos.forEach((g, i) => {
+  /* faixa de leitura em todo gráfico; com chave, a faixa também clica */
+  if(!o.semDica) grupos.forEach((g, i) => {
     const x0 = gap + i*(gw+gap);
-    s += `<rect class="faixa" x="${x0 - gap/2}" y="0" width="${gw+gap}" height="${h}" fill="transparent"`
-       + ` pointer-events="all" data-rot="${esc(g.rot)}" data-linha="${i}"`
+    s += `<rect class="faixa${g.chave ? " clicavel" : ""}" x="${x0 - gap/2}" y="0" width="${gw+gap}" height="${h}"`
+       + (g.chave ? ` data-sel="${esc(String(g.chave))}"` : "")
+       + ` fill="transparent" pointer-events="all" data-rot="${esc(g.rot)}" data-linha="${i}"`
        + ` data-dados="${esc(series.map((se, j) => se.nome + "|" + g.txts[j]).join("§")
             + (g.pilula ? "§" + (o.rotuloPilula || "Atingimento") + "|" + g.pilula.txt : ""))}"></rect>`;
   });
@@ -3845,11 +3860,12 @@ function gBarrasH(itens, o){
        + `<rect class="barra" x="${rotL}" y="${y+3}" width="${a}" height="${alt-6}" rx="3" fill="${it.cor || COR[0]}"></rect>`
        + `<text class="vlr" x="${rotL+barMax+8}" y="${y+alt/2+4}">${esc(it.txt)}</text></g>`;
   });
-  /* faixa de leitura: só quando quem chamou pede, para nenhuma tela antiga mudar */
-  if(o.dica) itens.forEach((it, i) => {
+  /* faixa de leitura em toda barra; com chave, a barra inteira clica */
+  if(!o.semDica) itens.forEach((it, i) => {
     const y = i*(alt+gap);
-    s += `<rect class="faixa" x="0" y="${y}" width="${w}" height="${alt+gap}" fill="transparent"`
-       + ` pointer-events="all" data-rot="${esc(it.rot)}" data-linha="${i}"`
+    s += `<rect class="faixa${it.chave ? " clicavel" : ""}" x="0" y="${y}" width="${w}" height="${alt+gap}"`
+       + (it.chave ? ` data-sel="${esc(String(it.chave))}"` : "")
+       + ` fill="transparent" pointer-events="all" data-rot="${esc(it.rot)}" data-linha="${i}"`
        + ` data-dados="${esc((o.rotuloDica || "Valor") + "|" + it.txt)}"></rect>`;
   });
   return svg(w, h, s) + (o.legenda ? legenda(o.legenda) : "");
@@ -3875,6 +3891,14 @@ function gLinha(pts, o){
        + `<text class="vlr" x="${X(i)}" y="${Y(p.val)-11}" text-anchor="middle" style="font-size:10px">${esc(p.txt)}</text>`
        + `<text class="eixo" x="${X(i)}" y="${h-base+17}" text-anchor="middle">${esc(p.rot)}</text></g>`;
   });
+  if(!o.semDica){
+    const meia = pts.length > 1 ? (X(1)-X(0))/2 : w/2;
+    pts.forEach((p, i) => {
+      s += `<rect class="faixa" x="${Math.max(X(i)-meia, 0)}" y="0" width="${meia*2}" height="${h}"`
+         + ` fill="transparent" pointer-events="all" data-rot="${esc(p.rot)}" data-linha="${i}"`
+         + ` data-dados="${esc((o.rotuloDica || "Valor") + "|" + p.txt)}"></rect>`;
+    });
+  }
   return svg(w, h, s) + (o.legenda ? legenda(o.legenda) : "");
 }
 
@@ -3987,7 +4011,10 @@ function gRosca(fatias, o){
       const [x1,y1] = p(R, ang), [x2,y2] = p(R, fim), [x3,y3] = p(r, fim), [x4,y4] = p(r, ang);
       const selR = o.selecao && o.selecao.size;
       const apagaR = selR && !o.selecao.has(f.chave) ? ' opacity=".28"' : "";
-      s += `<g${f.chave ? ` class="clicavel" data-sel="${esc(String(f.chave))}"` : ""}${apagaR}><title>${esc(f.nome)}: ${esc(f.txt)} (${pct1(f.val/tot)})</title>`
+      s += `<g class="faixa${f.chave ? " clicavel" : ""}"${f.chave ? ` data-sel="${esc(String(f.chave))}"` : ""}`
+         + ` data-rot="${esc(f.nome)}" data-linha="0"`
+         + ` data-dados="${esc("Valor|" + f.txt + "\u00a7Participa\u00e7\u00e3o|" + pct1(f.val/tot))}"${apagaR}>`
+         + `<title>${esc(f.nome)}: ${esc(f.txt)} (${pct1(f.val/tot)})</title>`
          + `<path class="barra" d="M ${x1} ${y1} A ${R} ${R} 0 ${gr} 1 ${x2} ${y2} L ${x3} ${y3} A ${r} ${r} 0 ${gr} 0 ${x4} ${y4} Z" fill="${f.cor}"></path></g>`;
     }
     ang = fim;
@@ -4336,10 +4363,14 @@ function ligaSel(idBox, pg, redesenha){
 function avisoSel(idBox, pg, rotulo, redesenha){
   const box = el(idBox);
   if(!box) return;
-  let alvo = box.nextElementSibling;
-  if(!alvo || !alvo.classList.contains("sel-box")){
+  /* a tarja é procurada pelo nome do gráfico, não por "o que vem logo depois":
+     a legenda que agora sai da rolagem também fica logo depois, e a busca
+     antiga criava uma tarja nova a cada desenho, deixando a velha para trás. */
+  let alvo = box.parentNode.querySelector(`:scope > .sel-box[data-para="${idBox}"]`);
+  if(!alvo){
     alvo = document.createElement("div");
     alvo.className = "sel-box";
+    alvo.dataset.para = idBox;
     box.parentNode.insertBefore(alvo, box.nextSibling);
   }
   const s = selDe(pg);
@@ -4357,6 +4388,68 @@ function comSel(pg, rows, ...chaves){
   return rows.filter(r => chaves.some(f => s.has(f(r))));
 }
 
+/* ----- seleção por dimensão -----
+   O comSel antigo guarda uma lista por página: serve quando todos os gráficos
+   da tela falam da mesma coisa (mês, semana). Quando a tela tem gráficos de
+   assuntos diferentes — mês, modalidade, cliente, equipamento — cada um precisa
+   da sua própria lista, e as escolhas têm de se somar com E, não com OU:
+   "janeiro E HAMMER II". É o que estas três funções fazem, sem mexer em nada
+   do que já existe. */
+const selDim = (pg, dim) => selDe(pg + "::" + dim);
+
+function ligaSelDim(idBox, pg, dim, redesenha){
+  const box = el(idBox);
+  if(!box || box.dataset.clique) return;
+  box.dataset.clique = "1";
+  box.addEventListener("click", ev => {
+    const g = ev.target.closest(".clicavel");
+    if(!g) return;
+    const s = selDim(pg, dim), k = g.dataset.sel;
+    s.has(k) ? s.delete(k) : s.add(k);
+    redesenha();
+  });
+}
+
+/* aplica todas as dimensões (E entre elas) */
+function comDims(pg, rows, dims){
+  return dims.reduce((acc, d) => {
+    const s = selDim(pg, d.dim);
+    return s.size ? acc.filter(r => s.has(d.le(r))) : acc;
+  }, rows);
+}
+
+/* a base de um gráfico: tudo o que foi escolhido nos OUTROS gráficos, menos a
+   sua própria dimensão — senão o gráfico clicado ficaria com uma coluna só */
+const semDim = (pg, rows, dims, dim) => comDims(pg, rows, dims.filter(d => d.dim !== dim));
+
+/* uma tarja só para a tela inteira, com tudo o que está escolhido */
+function avisoDims(idBox, pg, dims, redesenha){
+  const box = el(idBox);
+  if(!box) return;
+  /* a tarja é procurada pelo nome do gráfico, não por "o que vem logo depois":
+     a legenda que agora sai da rolagem também fica logo depois, e a busca
+     antiga criava uma tarja nova a cada desenho, deixando a velha para trás. */
+  let alvo = box.parentNode.querySelector(`:scope > .sel-box[data-para="${idBox}"]`);
+  if(!alvo){
+    alvo = document.createElement("div");
+    alvo.className = "sel-box";
+    alvo.dataset.para = idBox;
+    box.parentNode.insertBefore(alvo, box.nextSibling);
+  }
+  const partes = [];
+  dims.forEach(d => {
+    const s = selDim(pg, d.dim);
+    if(s.size) partes.push([...s].map(d.rot).join(", "));
+  });
+  if(!partes.length){ alvo.innerHTML = ""; return; }
+  alvo.innerHTML = `<p class="sel-aviso">Mostrando só <b>${esc(partes.join(" · "))}</b>`
+    + ` — clique de novo para tirar. <button type="button" data-limpasel>Ver tudo</button></p>`;
+  alvo.querySelector("[data-limpasel]").onclick = () => {
+    dims.forEach(d => selDim(pg, d.dim).clear());
+    redesenha();
+  };
+}
+
 /* ============================================================
    PÁGINAS
    ============================================================ */
@@ -4365,7 +4458,16 @@ let LINA = LIN;                       // sem filtro de data (páginas de ano)
 
 /* ---------- visão geral ---------- */
 function pgVisao(){
-  const rows = LINF;
+  /* cada gráfico desta tela fala de uma coisa: mês, modalidade, cliente e
+     equipamento. O clique em qualquer um deles vale para os cartões de cima e
+     para os outros gráficos, somando com E (janeiro E HAMMER II). */
+  const DIMS = [
+    {dim:"mes", le: r => r[D].slice(0,7),       rot: k => MES[+k.slice(5,7)-1] + "/" + k.slice(0,4)},
+    {dim:"mod", le: r => nomeMod(r[MD]),        rot: k => k},
+    {dim:"cli", le: r => nomeCli(r[CL]) || "—", rot: k => k},
+    {dim:"maq", le: r => nomeMaq(r[MQ]),        rot: k => k}];
+  const base = LINF;
+  const rows = comDims("visao", base, DIMS);
   const rt = soma(rows, vRS), seq = soma(rows, vSeq), cap = soma(rows, vCapSeq);
   const un = soma(rows, r => r[PU]);
   const comReceita = rows.filter(r => r[RT]);
@@ -4381,7 +4483,7 @@ function pgVisao(){
     + kpi("Produção (SEq)", sq(seq), `capacidade ${sq(cap)} · ${pct(cap ? seq/cap : 0)} de aproveitamento`)
     + kpi("Preço médio", rs(seq ? soma(rows, vProdSeq)/seq : 0) + " / SEq", `${nf(un)} ensaios unitários`);
 
-  const m = agrupa(rows, r => r[D].slice(0,7), {rs:vRS}).sort((a,b) => a.k.localeCompare(b.k));
+  const m = agrupa(semDim("visao", base, DIMS, "mes"), r => r[D].slice(0,7), {rs:vRS}).sort((a,b) => a.k.localeCompare(b.k));
   const umAno = new Set(m.map(x => x.k.slice(0,4))).size === 1;
   el("vs-mes").innerHTML = gGrupos(
     m.map(x => {
@@ -4390,21 +4492,31 @@ function pgVisao(){
               vals:[o, x.rs], txts:[rsC(o), rsC(x.rs)], delta: o ? x.rs/o - 1 : null};
     }),
     [{nome:"Orçado", cor:"var(--s2)"}, {nome:"Realizado", cor:"var(--s1)"}],
-    {bw:24, h:280, selecao: selDe("visao")});
-  ligaSel("vs-mes", "visao", pgVisao);
-  avisoSel("vs-mes", "visao", k => MES[+k.slice(5,7)-1] + "/" + k.slice(0,4), pgVisao);
-  const selRows = comSel("visao", comReceita, r => r[D].slice(0,7));
+    {bw:24, h:280, selecao: selDim("visao", "mes")});
+  ligaSelDim("vs-mes", "visao", "mes", pgVisao);
+  avisoDims("vs-mes", "visao", DIMS, pgVisao);
 
-  const rtSel = soma(selRows, vRS);
-  const mods = agrupa(selRows, r => nomeMod(r[MD]), {rs:vRS}).sort((a,b) => b.rs - a.rs);
-  el("vs-mod").innerHTML = gRosca(mods.map((x,i) => ({nome:x.k, val:x.rs, txt:rsC(x.rs), cor:COR[i%COR.length]})), {centro: rsC(rtSel)})
-    + legenda(mods.map((x,i) => ({nome:x.k, txt:pct1(rtSel ? x.rs/rtSel : 0), cor:COR[i%COR.length]})));
+  /* cada gráfico abaixo mostra a sua dimensão inteira, recortada pelo que foi
+     escolhido nos outros — se ele mesmo filtrasse, sobraria uma barra só */
+  const baseMod = semDim("visao", base, DIMS, "mod").filter(r => r[RT]);
+  const totMod = soma(baseMod, vRS);
+  const mods = agrupa(baseMod, r => nomeMod(r[MD]), {rs:vRS}).sort((a,b) => b.rs - a.rs);
+  el("vs-mod").innerHTML = gRosca(mods.map((x,i) => ({nome:x.k, val:x.rs, txt:rsC(x.rs), cor:COR[i%COR.length], chave:x.k})),
+      {centro: rsC(totMod), selecao: selDim("visao", "mod")})
+    + legenda(mods.map((x,i) => ({nome:x.k, txt:pct1(totMod ? x.rs/totMod : 0), cor:COR[i%COR.length]})));
+  ligaSelDim("vs-mod", "visao", "mod", pgVisao);
 
-  const cli = agrupa(selRows, r => nomeCli(r[CL]) || "—", {rs:vRS}).sort((a,b) => b.rs - a.rs).slice(0,9);
-  el("vs-cli").innerHTML = gBarrasH(cli.map(c => ({rot: c.k.length > 26 ? c.k.slice(0,25)+"…" : c.k, val:c.rs, txt:rsC(c.rs)})), {rotL:172, legenda:[{nome:"Receita total no recorte", cor:"var(--s1)"}]});
+  const baseCli = semDim("visao", base, DIMS, "cli").filter(r => r[RT]);
+  const cli = agrupa(baseCli, r => nomeCli(r[CL]) || "—", {rs:vRS}).sort((a,b) => b.rs - a.rs).slice(0,9);
+  el("vs-cli").innerHTML = gBarrasH(cli.map(c => ({rot: c.k.length > 26 ? c.k.slice(0,25)+"…" : c.k, val:c.rs, txt:rsC(c.rs), chave:c.k})),
+    {rotL:172, selecao: selDim("visao", "cli"), legenda:[{nome:"Receita total no recorte", cor:"var(--s1)"}]});
+  ligaSelDim("vs-cli", "visao", "cli", pgVisao);
 
-  const maq = agrupa(selRows, r => nomeMaq(r[MQ]), {rs:vRS}).sort((a,b) => b.rs - a.rs).slice(0,9);
-  el("vs-maq").innerHTML = gBarrasH(maq.map(x => ({rot:x.k, val:x.rs, txt:rsC(x.rs), cor:"var(--s3)"})), {rotL:110, legenda:[{nome:"Receita por equipamento", cor:"var(--s3)"}]});
+  const baseMaq = semDim("visao", base, DIMS, "maq").filter(r => r[RT]);
+  const maq = agrupa(baseMaq, r => nomeMaq(r[MQ]), {rs:vRS}).sort((a,b) => b.rs - a.rs).slice(0,9);
+  el("vs-maq").innerHTML = gBarrasH(maq.map(x => ({rot:x.k, val:x.rs, txt:rsC(x.rs), cor:"var(--s3)", chave:x.k})),
+    {rotL:110, selecao: selDim("visao", "maq"), legenda:[{nome:"Receita por equipamento", cor:"var(--s3)"}]});
+  ligaSelDim("vs-maq", "visao", "maq", pgVisao);
 }
 
 /* ---------- produção diária ---------- */
@@ -4522,8 +4634,13 @@ const TIPOS = [
   {nome:"Outros",                   f: r => r[OU]},
 ];
 function pgReceitas(){
+  /* duas dimensões nesta tela: a semana (gráfico de baixo) e o equipamento
+     (barras da direita). O clique num dos dois recorta tudo o que vem junto. */
+  const DIMS_RC = [
+    {dim:"sem", le: r => chaveSem(r[D]), rot: k => { const x = rotSem(k); return `semana ${x.n} de ${MES[x.m]}`; }},
+    {dim:"maq", le: r => nomeMaq(r[MQ]), rot: k => k}];
   const todas = LINF.filter(r => r[RT]);
-  const rows = comSel("receitas", todas, r => chaveSem(r[D]));
+  const rows = comDims("receitas", todas, DIMS_RC);
   const campos = {}; TIPOS.forEach((t,i) => campos["t"+i] = t.f); campos.rt = vRS;
   const maq = agrupa(rows, r => nomeMaq(r[MQ]), campos).sort((a,b) => b.rt - a.rt);
   const tot = TIPOS.map(t => soma(rows, t.f));
@@ -4534,23 +4651,26 @@ function pgReceitas(){
     maq.map(m => [m.k, ...TIPOS.map((t,i) => m["t"+i] ? rsC(m["t"+i]) : "—"), rsC(m.rt)]),
     maq.length ? ["Total", ...tot.map(v => v ? rsC(v) : "—"), rsC(trt)] : null);
 
-  el("rc-maq").innerHTML = gBarrasH(maq.slice(0,14).map(m => ({rot:m.k, val:m.rt, txt:rsC(m.rt)})), {rotL:110, legenda:[{nome:"Receita total por equipamento", cor:"var(--s1)"}]});
+  const maqG = agrupa(semDim("receitas", todas, DIMS_RC, "maq"), r => nomeMaq(r[MQ]), {rt:vRS}).sort((a,b) => b.rt - a.rt);
+  el("rc-maq").innerHTML = gBarrasH(maqG.slice(0,14).map(m => ({rot:m.k, val:m.rt, txt:rsC(m.rt), chave:m.k})),
+    {rotL:110, selecao: selDim("receitas", "maq"), legenda:[{nome:"Receita total por equipamento", cor:"var(--s1)"}]});
+  ligaSelDim("rc-maq", "receitas", "maq", pgReceitas);
 
   const fat = TIPOS.map((t,i) => ({nome:t.nome, val:tot[i], txt:rsC(tot[i]), cor:COR[i%COR.length]}))
                    .filter(f => f.val > 0).sort((a,b) => b.val - a.val);
   el("rc-tipo").innerHTML = gRosca(fat, {centro: rsC(trt)})
     + legenda(fat.map(f => ({nome:f.nome, txt:pct1(trt ? f.val/trt : 0), cor:f.cor})));
 
-  const sem = agrupa(todas, r => chaveSem(r[D]), {rs:vRS}).sort((a,b) => a.k.localeCompare(b.k));
+  const sem = agrupa(semDim("receitas", todas, DIMS_RC, "sem"), r => chaveSem(r[D]), {rs:vRS}).sort((a,b) => a.k.localeCompare(b.k));
   let mesAnt = null;
   el("rc-sem").innerHTML = gBarras(sem.map(s => {
     const r = rotSem(s.k), m = MES3[r.m];
     const rot2 = m !== mesAnt ? (mesAnt = m, m) : "";
     return {rot: String(r.n), rot2, val: s.rs, txt: rsC(s.rs), cor:"var(--s3)", chave:s.k};
-  }), {bw:34, gap:8, h:270, base:50, selecao: selDe("receitas"),
+  }), {bw:34, gap:8, h:270, base:50, selecao: selDim("receitas", "sem"),
        legenda: [{nome:"Receita total da semana", cor:"var(--s3)"}]});
-  ligaSel("rc-sem", "receitas", pgReceitas);
-  avisoSel("rc-sem", "receitas", k => { const r = rotSem(k); return `semana ${r.n} de ${MES[r.m]}`; }, pgReceitas);
+  ligaSelDim("rc-sem", "receitas", "sem", pgReceitas);
+  avisoDims("rc-sem", "receitas", DIMS_RC, pgReceitas);
 }
 
 /* ---------- ensaios ---------- */
@@ -5114,6 +5234,57 @@ window.PAINEL = {el, nf, rsC, PAGINAS, vaiPara, atualizar};
    Só exporta o que já existe aqui — nada foi alterado para isso. */
 window.BARRA_FABRICA = criarBarra;
 window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
+/* ============================================================
+   LEITURA E LEGENDA EM TODOS OS GRAFICOS
+   Em vez de mexer tela por tela, um observador cuida de todo grafico assim
+   que ele aparece na pagina: liga o pop-up de leitura no contentor e tira a
+   legenda de dentro da area que rola de lado, para ela ficar parada e
+   centralizada. Vale para as telas de hoje e para as que vierem.
+   ============================================================ */
+(function(){
+  const rolante = e => {
+    const ov = getComputedStyle(e).overflowX;
+    return ov === "auto" || ov === "scroll";
+  };
+  const acharRolo = box => {
+    let e = box;
+    for(let i = 0; e && e !== document.body && i < 6; i++, e = e.parentElement)
+      if(rolante(e)) return e;
+    return null;
+  };
+  const tiraLegenda = box => {
+    const lg = box.querySelector(":scope > .legenda");
+    if(!lg) return;
+    const rolo = acharRolo(box);
+    if(!rolo) return;                       /* nao rola de lado: nada a mudar */
+    let fora = rolo.nextElementSibling;
+    if(!fora || !fora.classList.contains("legenda-fora")){
+      fora = document.createElement("div");
+      fora.className = "legenda-fora";
+      rolo.parentNode.insertBefore(fora, rolo.nextSibling);
+    }
+    fora.innerHTML = "";
+    fora.appendChild(lg);
+  };
+  const trata = sv => {
+    const box = sv.parentElement;
+    if(!box || box === document.body) return;
+    ligaDica(box);
+    tiraLegenda(box);
+    /* alguns graficos recebem a legenda num segundo passo; a segunda passada
+       pega esses sem precisar saber qual tela faz assim */
+    setTimeout(() => tiraLegenda(box), 0);
+  };
+  const varre = no => {
+    if(no.nodeType !== 1) return;
+    if(no.matches && no.matches("svg.graf")) trata(no);
+    else if(no.querySelectorAll) no.querySelectorAll("svg.graf").forEach(trata);
+  };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(varre)))
+    .observe(document.body, {childList:true, subtree:true});
+  document.querySelectorAll("svg.graf").forEach(trata);
+})();
+
 window.GRAF = {svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
