@@ -2234,7 +2234,6 @@ body.escolhendo{overflow:hidden}
       </div></div>
       <div class="filtros fin-bar" data-finbar="panorama-geral"></div>
       <div class="grade g5" id="pn-kpis"></div>
-      <div class="grade g2" id="pn-coorte"></div>
       <div class="grade g3" id="pn-alertas"></div>
       <div class="painel">
         <h2>Maturação das medições do período</h2>
@@ -8828,19 +8827,9 @@ function pgPanoramaGeral(){
   const dimOk = new Set(semData.map(e => e.ob));
   const coorte = MED.filter(l => l.data_rev && noRec(l.data_rev)
                             && (+l.valor_medido_rev || 0) && dimOk.has(obraBase(l.obra)));
-  const cMed = coorte.reduce((a, l) => a + (+l.valor_medido_rev || 0), 0);
-  const cFat = coorte.reduce((a, l) => a + (l.data_nf ? (+l.valor_aprovado || 0) : 0), 0);
-  const cRec = coorte.reduce((a, l) => a + (l.data_recebimento ? (+l.liquido_encargos || 0) : 0), 0);
-  const nFat = coorte.filter(l => l.data_nf).length;
-  const nRec = coorte.filter(l => l.data_recebimento).length;
-
-  el("pn-coorte").innerHTML =
-      bt("coFat", "Do medido no período, já faturado", rsC(cFat),
-         cMed ? `${pct1(cFat/cMed)} do que foi medido · ${nf(nFat)} de ${nf(coorte.length)} medições`
-              : "sem medição no recorte")
-    + bt("coRec", "Do medido no período, já recebido", rsC(cRec),
-         cMed ? `${pct1(cRec/cMed)} do que foi medido · ${nf(nRec)} de ${nf(coorte.length)} medições`
-              : "sem medição no recorte");
+  /* os cartões "do medido no período, já faturado/já recebido" saíram a pedido:
+     a mesma leitura está no gráfico de maturação logo abaixo. A coorte continua
+     sendo calculada porque é dela que o gráfico vive. */
 
   /* o gráfico da maturação, mês do da revisão */
   const cub = new Map();
@@ -8869,11 +8858,6 @@ function pgPanoramaGeral(){
   ligaSel("pn-mat", pg, redesenha(pg));
   avisoSel("pn-mat", pg, m => MES[+m.slice(5,7)-1] + "/" + m.slice(0,4), redesenha(pg));
 
-  /* ---- os alertas olham a VIDA INTEIRA da obra ---- */
-  const semMed  = obras.filter(o => o.prod > 0 && o.med === 0);
-  const semProd = obras.filter(o => o.med > 0 && o.prod === 0);
-  const vSemMed  = semMed.reduce((a, o) => a + o.prod, 0);
-  const vSemProd = semProd.reduce((a, o) => a + o.med, 0);
   /* adiantamento faturado no período: o que o cliente adiantou e já virou nota,
      tenha o dinheiro entrado ou não. Segue a data da nota, como todo faturado. */
   const ehAdianta = l => l.adiantamento === true || /^(1|true|sim|s|x)$/i.test(String(l.adiantamento || ""));
@@ -8885,16 +8869,14 @@ function pgPanoramaGeral(){
   const obrasAdiant = new Set(adiant.map(l => obraBase(l.obra)));
   const obrasCoFat = new Set(coorte.filter(l => l.data_nf).map(l => obraBase(l.obra)));
   const obrasCoRec = new Set(coorte.filter(l => l.data_recebimento).map(l => obraBase(l.obra)));
+  /* os dois alertas de obra (produzido sem medição e medido sem produção) saíram
+     a pedido; a coluna Medido ÷ Produzido da tabela abaixo mostra o mesmo. */
   el("pn-alertas").innerHTML =
-      bt("semMed", "⚠️ Produzido e nunca medido", rsC(vSemMed),
-          `${nf(semMed.length)} obras com serviço executado que não tem medição nenhuma`)
-    + bt("semProd", "Medido sem nenhuma produção", rsC(vSemProd),
-          `${nf(semProd.length)} obras medidas sem lançamento de campo em data alguma`)
-    + bt("adiant", "Faturado de adiantamento", rsC(vAdiant),
-          `${nf(adiant.length)} medições de adiantamento já faturadas no período · ${rsC(adiantPago)} já recebido`);
+      bt("adiant", "Faturado de adiantamento", rs(vAdiant),
+          `${nf(adiant.length)} medições de adiantamento já faturadas no período · ${rs(adiantPago)} já recebido`);
 
   /* liga os sete cartões uma vez só; clicar de novo no mesmo devolve tudo */
-  for(const alvo of ["pn-kpis", "pn-coorte", "pn-alertas"]){
+  for(const alvo of ["pn-kpis", "pn-alertas"]){
     const box = el(alvo);
     if(box.dataset.ligado) continue;
     box.dataset.ligado = "1";
