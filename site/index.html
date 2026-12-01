@@ -429,10 +429,19 @@ select.sel{
 .rolagem-x{overflow-x:auto; overflow-y:hidden}
 .rolagem-x > svg{width:auto; min-width:100%; max-width:none; margin-inline:auto}
 
-.legenda{display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:11px; font-size:11.5px; color:var(--ink-2)}
+.legenda{display:flex; flex-wrap:wrap; justify-content:center; gap:6px 16px; margin-top:11px; font-size:11.5px; color:var(--ink-2)}
 /* a legenda fica FORA do contêiner que rola de lado: dentro, ela andava junto
    com o gráfico e sumia pela borda. Aqui ela fica sempre centralizada. */
 .legenda-fora .legenda{justify-content:center; margin-top:12px}
+/* comparador de períodos: dois gráficos iguais, um embaixo do outro */
+.cmp-bloco{margin-top:16px; padding-top:14px; border-top:1px solid var(--line)}
+.cmp-bloco:first-of-type{margin-top:10px; padding-top:0; border-top:0}
+.cmp-datas{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px}
+.cmp-datas label{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-2)}
+.cmp-datas input{font-family:inherit; font-size:12px; color:var(--ink); background:var(--surface);
+  border:1px solid var(--line-strong); border-radius:7px; padding:5px 8px}
+.cmp-datas .cmp-tot{margin-left:auto; font-family:"IBM Plex Mono",monospace; font-size:11px;
+  letter-spacing:.08em; text-transform:uppercase; color:var(--ink-3)}
 .legenda i{width:9px; height:9px; border-radius:2px; display:inline-block; margin-right:6px}
 
 /* ---------- tabelas ---------- */
@@ -1625,12 +1634,14 @@ body.escolhendo{overflow:hidden}
         <div class="rolagem-x" id="xe-qtd"></div>
         <div class="legenda-fora" id="xe-qtd-leg"></div>
       </div>
+      <div class="painel" style="margin-bottom:14px" id="xe-qtd-cmp"></div>
       <div class="painel">
         <h2>Valor equivalente por semana</h2>
         <p>Soma da coluna Real Eq: o valor estimado já multiplicado pelo peso da chance.</p>
         <div class="rolagem-x" id="xe-rs"></div>
         <div class="legenda-fora" id="xe-rs-leg"></div>
       </div>
+      <div class="painel" style="margin-bottom:14px" id="xe-rs-cmp"></div>
     </div>
   </section>
 
@@ -1648,6 +1659,7 @@ body.escolhendo{overflow:hidden}
         <div class="rolagem-x" id="xp-sem"></div>
         <div class="legenda-fora" id="xp-sem-leg"></div>
       </div>
+      <div class="painel" style="margin-bottom:14px" id="xp-sem-cmp"></div>
       <div class="painel">
         <h2>Conversão por safra de proposta</h2>
         <p>Cada linha é o mês em que a proposta <b>saiu</b>: quantas daquelas propostas já viraram
@@ -3679,7 +3691,7 @@ const vazio = t => `<p style="color:var(--ink-3); font-size:12px; padding:8px 0"
    ocupa só o que precisa em vez de esticar, e com muitas ele rola de lado */
 const svg = (w, h, corpo) =>
   `<svg class="graf" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="height:${h}px"
-        preserveAspectRatio="xMinYMin meet">${corpo}</svg>`;
+        preserveAspectRatio="xMidYMin meet">${corpo}</svg>`;
 
 /* barras verticais com rótulo em cima */
 function gBarras(itens, o){
@@ -4479,7 +4491,7 @@ function pgVisao(){
   avisaMeta("vs-aviso");
   el("vs-sub").textContent = `${nf(comReceita.length)} lançamentos com receita · ${obras} obras`;
   el("vs-kpis").innerHTML =
-      kpi("Receita total", rs(rt), orc ? `orçado ${rsC(orc)} nos mesmos meses · ${rt>=orc?"+":""}${nf((rt/orc-1)*100,0)}%` : "sem orçamento no recorte")
+      kpi("Receita total", rs(rt), orc ? `orçado ${rs(orc)} nos mesmos meses · ${rt>=orc?"+":""}${nf((rt/orc-1)*100,0)}%` : "sem orçamento no recorte")
     + kpi("Produção (SEq)", sq(seq), `capacidade ${sq(cap)} · ${pct(cap ? seq/cap : 0)} de aproveitamento`)
     + kpi("Preço médio", rs(seq ? soma(rows, vProdSeq)/seq : 0) + " / SEq", `${nf(un)} ensaios unitários`);
 
@@ -4577,6 +4589,7 @@ function pgCapacidade(){
   const rows = comSel("capacidade", LINF, r => chaveSem(r[D]), r => r[D].slice(0,7));
   const emRS = escCP === "rs";
   const fmt = emRS ? rsC : sq;
+  const fmtK = emRS ? rs : sq;   /* cartão sempre com o valor inteiro */
   const cap = emRS ? vCapRS : vCapSeq;
   const real1 = emRS ? vProdDia : vSeq;
 
@@ -4592,8 +4605,8 @@ function pgCapacidade(){
   const dias = new Set(rows.filter(r => r[PS] || r[RT]).map(r => r[D])).size;
   const maqs = new Set(rows.map(r => nomeMaq(r[MQ]))).size;
   el("cp-kpis").innerHTML =
-      kpi("Capacidade instalada", fmt(tc), `${maqs} equipamentos no recorte`)
-    + kpi("Realizado", fmt(tr), `${nf(dias)} dias com produção`)
+      kpi("Capacidade instalada", fmtK(tc), `${maqs} equipamentos no recorte`)
+    + kpi("Realizado", fmtK(tr), `${nf(dias)} dias com produção`)
     + kpi("Aproveitamento", pct1(tc ? tr/tc : 0), "realizado sobre capacidade");
 
   const monta = (chave, real, alvo, o) => {
@@ -4679,7 +4692,7 @@ function pgEnsaios(){
   const rt = soma(rows, vRS), seq = soma(rows, vSeq), prod = soma(rows, vProdSeq);
 
   el("en-kpis").innerHTML =
-      kpi("Receitas totais", rsC(rt), `${nf(rows.filter(r => r[RT]).length)} lançamentos`)
+      kpi("Receitas totais", rs(rt), `${nf(rows.filter(r => r[RT]).length)} lançamentos`)
     + kpi("Produção (SEq)", sq(seq), `${nf(soma(rows, r => r[PU]))} ensaios unitários`)
     + kpi("Preço médio", rs(seq ? prod/seq : 0) + " / SEq", "o que gerou cada sequência, dividido por elas");
 
@@ -4759,6 +4772,7 @@ const leCorte = suf => serieCorte(el("or-a" + suf).value, +el("or-m" + suf).valu
 
 function pgOrcado(){
   const fmt = escOR === "rs" ? rsC : sq;
+  const fmtK = escOR === "rs" ? rs : sq;   /* cartão sempre com o valor inteiro */
   const un = escOR === "rs" ? "R$" : "SEq";
   avisaMeta("or-aviso");
   el("or-titulo").textContent = `Orçado x realizado — em ${un}`;
@@ -4766,8 +4780,8 @@ function pgOrcado(){
   /* um cartão por ano da base: ano fechado vai até 31/12, o corrente até o último dia lançado */
   el("or-kpis").innerHTML = ANOS.map(a => {
     const u = fimNatural(a), x = serieCorte(a, +u.slice(5,7) - 1, +u.slice(8,10));
-    return kpi(`${a} · realizado${x.parcial ? ` até ${x.corte}` : ""}`, fmt(x.real),
-      x.orc ? `orçado ${fmt(x.orc)} · ${x.real >= x.orc ? "+" : ""}${nf((x.real/x.orc-1)*100,0)}%`
+    return kpi(`${a} · realizado${x.parcial ? ` até ${x.corte}` : ""}`, fmtK(x.real),
+      x.orc ? `orçado ${fmtK(x.orc)} · ${x.real >= x.orc ? "+" : ""}${nf((x.real/x.orc-1)*100,0)}%`
             : "sem orçamento");
   }).join("");
 
@@ -4813,6 +4827,7 @@ function pgOrcado(){
 let escAN = "rs";
 function pgAnual(){
   const fmt = escAN === "rs" ? rsC : sq;
+  const fmtK = escAN === "rs" ? rs : sq;   /* cartão sempre com o valor inteiro */
   const v = escAN === "rs" ? vRS : vSeq;
   el("an-titulo").textContent = `Comparativo ano a ano — em ${escAN === "rs" ? "R$" : "SEq"}`;
 
@@ -4838,7 +4853,7 @@ function pgAnual(){
   /* os cartões comparam sempre o mesmo pedaço do ano; o ano fechado inteiro fica na tabela */
   el("an-kpis").innerHTML = ANOS.map((a,i) => {
     const ant = i ? ytd[i-1] : 0;
-    return kpi(`${a} · até ${diaCorte}`, fmt(ytd[i]),
+    return kpi(`${a} · até ${diaCorte}`, fmtK(ytd[i]),
       ant ? `${ytd[i] >= ant ? "+" : ""}${nf((ytd[i]/ant-1)*100,0)}% sobre ${ANOS[i-1]} no mesmo período`
           : "primeiro ano da base");
   }).join("");
@@ -4929,6 +4944,7 @@ let mtDim = "obra";
 const mtP   = (v, base) => base ? pct1(v/base) : "—";
 const mtCor = v => v < 0 ? ` style="color:var(--warn); font-weight:700"` : "";
 const mtRS  = v => `<span${mtCor(v)}>${rsC(v)}</span>`;
+const mtRSK = v => `<span${mtCor(v)}>${rs(v)}</span>`;   /* versão do cartão: valor inteiro */
 const mtPC  = (v, base) => `<span${mtCor(v)}>${mtP(v, base)}</span>`;
 
 function pgMargem(){
@@ -4959,10 +4975,10 @@ function pgMargem(){
 
   /* ----- cartões ----- */
   el("mt-kpis").innerHTML =
-      kpi("Receita faturada", rsC(rec),
+      kpi("Receita faturada", rs(rec),
           `${nf(rows.filter(r => r[RT]).length)} com receita · ${nf(rows.length)} com receita ou custo`)
-    + kpi("Custo teórico", rsC(cus), mtP(cus, rec) + " da receita")
-    + kpi("Margem de contribuição", mtRS(mg), "receita menos custo direto de obra")
+    + kpi("Custo teórico", rs(cus), mtP(cus, rec) + " da receita")
+    + kpi("Margem de contribuição", mtRSK(mg), "receita menos custo direto de obra")
     + kpi("Margem", mtPC(mg, rec), "sem imposto, depreciação e custo fixo");
 
   /* ----- contas que casam ----- */
@@ -6877,6 +6893,71 @@ function pilhaSemana(rows, cfg, fmt){
 }
 const PORCHANCE = {idx: r => (r[CH] || 3) - 1, n: 3};
 
+/* ---------- comparador de períodos ----------
+   Dois gráficos iguais ao de cima, um embaixo do outro, cada um com o seu
+   próprio de/até em data completa. Lê sempre a base inteira, de propósito: o
+   filtro do alto da tela continua valendo só para o resto da página, senão
+   não daria para pôr 2025 e 2026 frente a frente. */
+const CMP = {};
+function comparador(id, cfg){
+  const cx = el(id + "-cmp");
+  if(!cx) return;
+  if(!CMP[id]){
+    /* começa comparando os dois últimos anos que existem na base */
+    const anos = [...new Set(L.map(r => String(cfg.data(r) || "").slice(0,4)).filter(Boolean))].sort();
+    const aB = anos[anos.length-1] || String(new Date().getFullYear());
+    const aA = anos[anos.length-2] || aB;
+    CMP[id] = {a:{de:aA+"-01-01", ate:aA+"-12-31"}, b:{de:aB+"-01-01", ate:aB+"-12-31"}};
+  }
+  const st = CMP[id];
+
+  function desenha(){
+    ["a","b"].forEach(k => {
+      const per = st[k];
+      cx.querySelector(`input[data-cmp="${k}"][data-campo="de"]`).value  = per.de;
+      cx.querySelector(`input[data-cmp="${k}"][data-campo="ate"]`).value = per.ate;
+      const linhas = L.filter(r => {
+        const d = cfg.data(r);
+        return d && d >= per.de && d <= per.ate;
+      });
+      cx.querySelector(`[data-cmp-tot="${k}"]`).textContent = cfg.total(linhas);
+      põe(`${id}-cmp-${k}`,
+        linhas.length
+          ? gPilha(pilhaSemana(linhas, {data: cfg.data, f: cfg.f, ...PORCHANCE}, cfg.fmt),
+                   SER_CH, Object.assign({semLegenda:true}, cfg.opc || {}))
+          : vazio("Nenhum lançamento neste período."),
+        linhas.length ? SER_CH : null);
+    });
+  }
+
+  if(!cx.dataset.montado){
+    cx.dataset.montado = "1";
+    cx.innerHTML = `
+      <h2>${esc(cfg.titulo)}</h2>
+      <p>Dois períodos frente a frente, cada um com a sua data. Não muda com o filtro do alto da tela.</p>
+      ` + ["a","b"].map(k => `
+      <div class="cmp-bloco">
+        <div class="cmp-datas">
+          <label>De <input type="date" data-cmp="${k}" data-campo="de"></label>
+          <label>Até <input type="date" data-cmp="${k}" data-campo="ate"></label>
+          <span class="cmp-tot" data-cmp-tot="${k}"></span>
+        </div>
+        <div class="rolagem-x" id="${id}-cmp-${k}"></div>
+        <div class="legenda-fora" id="${id}-cmp-${k}-leg"></div>
+      </div>`).join("");
+    cx.querySelectorAll("input[type=date]").forEach(inp =>
+      inp.addEventListener("change", () => {
+        const per = st[inp.dataset.cmp];
+        per[inp.dataset.campo] = inp.value;
+        if(per.de && per.ate && per.de > per.ate){   /* data trocada: ajeita sozinho */
+          const t = per.de; per.de = per.ate; per.ate = t;
+        }
+        desenha();
+      }));
+  }
+  desenha();
+}
+
 /* ---------- serviços do contrato, despivotados ----------
    O BI monta a «Tabela Reorganizada» empilhando 1º, 2º e 3º serviço numa
    coluna só. Mesma coisa aqui: cada par (modalidade, valor) vira uma linha. */
@@ -6974,7 +7055,7 @@ function pgComConsultas(){
   el("xc-kpis").innerHTML =
       kpi("Consultas recebidas", nf(n),
           `${nf(rows.filter(r => r[DPR]).length)} viraram proposta · ${nf(new Set(rows.map(cli)).size)} clientes`)
-    + kpi("Valor estimado", rsC(soma(rows, vest)), "pela data de chegada da consulta")
+    + kpi("Valor estimado", rs(soma(rows, vest)), "pela data de chegada da consulta")
     + kpi("Ticket médio", n ? rs(vProp/n) : "—", "valor estimado ÷ consultas recebidas");
 
   põe("xc-sem", gPilha(
@@ -6999,8 +7080,8 @@ function pgComEquiv(){
   const eq = soma(rows, r => N(r[CEQ])), req = soma(rows, r => N(r[REQ]));
   el("xe-kpis").innerHTML =
       kpi("Consultas recebidas", nf(rows.length), `valem ${nf(eq, 1)} consultas equivalentes`)
-    + kpi("Valor estimado cheio", rsC(soma(rows, vest)), "soma sem ponderar pela chance")
-    + kpi("Valor equivalente", rsC(req), "o mesmo valor, já ponderado pela chance")
+    + kpi("Valor estimado cheio", rs(soma(rows, vest)), "soma sem ponderar pela chance")
+    + kpi("Valor equivalente", rs(req), "o mesmo valor, já ponderado pela chance")
     + kpi("Peso médio da chance", nf(rows.length ? eq/rows.length : 0, 2),
           `cada consulta vale, em média, ${nf(rows.length ? eq/rows.length : 0, 2)} de uma consulta`);
 
@@ -7012,6 +7093,15 @@ function pgComEquiv(){
   põe("xe-rs", gPilha(
     pilhaSemana(rows, {data: r => r[DCH], f: r => N(r[REQ]), ...PORCHANCE}, v => rsC(v)),
     SER_CH, {semRotulo: true, semLegenda: true}), SER_CH);
+
+  comparador("xe-qtd", {
+    titulo: "Comparar períodos — consultas equivalentes por semana",
+    data: r => r[DCH], f: r => N(r[CEQ]), fmt: v => nf(v, 1),
+    total: ls => `${nf(soma(ls, r => N(r[CEQ])), 1)} consultas equivalentes`});
+  comparador("xe-rs", {
+    titulo: "Comparar períodos — valor equivalente por semana",
+    data: r => r[DCH], f: r => N(r[REQ]), fmt: v => rsC(v), opc: {semRotulo: true},
+    total: ls => rs(soma(ls, r => N(r[REQ])))});
 }
 
 /* ============================================================
@@ -7026,14 +7116,19 @@ function pgComPropostas(){
   const vp = soma(rows.filter(r => sta(r) === ST_PERDIDA), vest);
   el("xp-kpis").innerHTML =
       kpi("Propostas enviadas", nf(rows.length), `${nf(new Set(rows.map(cli)).size)} clientes`)
-    + kpi("Valor estimado", rsC(vt), "pela data de envio da proposta")
-    + kpi("Fechadas", pct1(vt ? vf/vt : 0), rsC(vf) + " do valor proposto")
-    + kpi("Perdidas", pct1(vt ? vp/vt : 0), rsC(vp) + " do valor proposto");
+    + kpi("Valor estimado", rs(vt), "pela data de envio da proposta")
+    + kpi("Fechadas", pct1(vt ? vf/vt : 0), rs(vf) + " do valor proposto")
+    + kpi("Perdidas", pct1(vt ? vp/vt : 0), rs(vp) + " do valor proposto");
 
   põe("xp-sem", gPilha(
     pilhaSemana(todas, {data: r => r[DPR], f: () => 1, ...PORCHANCE}, v => nf(v)),
     SER_CH, {selecao: selDe(pg), semLegenda: true}), SER_CH, pg, pgComPropostas);
   avisoSel("xp-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComPropostas);
+
+  comparador("xp-sem", {
+    titulo: "Comparar períodos — propostas por semana",
+    data: r => r[DPR], f: () => 1, fmt: v => nf(v),
+    total: ls => `${nf(ls.length)} propostas`});
 
   /* CONVERSÃO POR SAFRA, não por mês de caixa.
      A linha de janeiro é: das propostas ENVIADAS em janeiro, quantas e quanto
@@ -7077,8 +7172,8 @@ function pgComResumo(){
   const rows = semSel(pg, todas, r => r[DCH]);
   el("xr-kpis").innerHTML =
       kpi("Consultas recebidas", nf(rows.length), `${nf(new Set(rows.map(cli)).size)} clientes`)
-    + kpi("Valor estimado", rsC(soma(rows, vest)), "total do recorte")
-    + kpi("Fechadas", nf(rows.filter(ehFechado).length), rsC(soma(rows, vfec)) + " fechados")
+    + kpi("Valor estimado", rs(soma(rows, vest)), "total do recorte")
+    + kpi("Fechadas", nf(rows.filter(ehFechado).length), rs(soma(rows, vfec)) + " fechados")
     + kpi("Conversão", pct1(rows.length ? rows.filter(ehFechado).length/rows.length : 0), "consultas que viraram contrato");
 
   const fontes = [...new Set(todas.map(via))].sort(alfa);
@@ -7114,7 +7209,7 @@ function pgComClientes(){
   const fec = rows.filter(ehFechado);
   el("xn-kpis").innerHTML =
       kpi("Clientes com consulta", nf(new Set(rows.map(cli)).size), `${nf(rows.length)} consultas`)
-    + kpi("Clientes com contrato", nf(new Set(fec.map(cli)).size), rsC(soma(rows, vfec)) + " fechados")
+    + kpi("Clientes com contrato", nf(new Set(fec.map(cli)).size), rs(soma(rows, vfec)) + " fechados")
     + kpi("Setores atendidos", nf(new Set(rows.map(setor)).size), "pela coluna Setor de Atuação");
 
   const gc = agrupa(fec, cli, {v: vfec}).sort((a,b) => b.v - a.v).slice(0,15);
@@ -7156,7 +7251,7 @@ function pgComRelev(){
 
   el("xv-kpis").innerHTML = RELS.map(k => {
     const f = rows.filter(r => rel(r) === k);
-    return kpi(k, nf(f.length), rsC(soma(f, vest)) + " estimados");
+    return kpi(k, nf(f.length), rs(soma(f, vest)) + " estimados");
   }).join("");
 
   põe("xv-qtd", gPilha(pilhaSemana(rows, {...cfg, f: () => 1}, v => nf(v)), ser, {semLegenda: true}), ser);
@@ -7195,7 +7290,7 @@ function pgComTicket(){
   const media = sv.length ? sv.reduce((a,s) => a + s.valor, 0)/sv.length : 0;
   el("xt-kpis").innerHTML =
       kpi("Ticket médio", rs(media), `${nf(sv.length)} serviços contratados`)
-    + kpi("Contratos fechados", nf(rows.length), rsC(soma(rows, vfec)) + " no recorte")
+    + kpi("Contratos fechados", nf(rows.length), rs(soma(rows, vfec)) + " no recorte")
     + kpi("Serviços por contrato", rows.length ? nf(sv.length/rows.length, 2) : "—", "modalidades por contrato fechado");
 
   const m = new Map();
@@ -7258,9 +7353,9 @@ function pgComModalidade(){
   const tot = sv.reduce((a,s) => a+s.valor, 0);
   const gm = agrupa(sv, s => s.nome, {v: s => s.valor, n: () => 1}).sort((a,b) => b.v - a.v);
   el("xm-kpis").innerHTML =
-      kpi("Valor contratado", rsC(tot), `${nf(sv.length)} serviços`)
+      kpi("Valor contratado", rs(tot), `${nf(sv.length)} serviços`)
     + kpi("Modalidades", nf(mods.length), "com contrato no recorte")
-    + kpi("Maior modalidade", gm.length ? gm[0].k : "—", gm.length ? rsC(gm[0].v) + " · " + pct1(tot ? gm[0].v/tot : 0) : "");
+    + kpi("Maior modalidade", gm.length ? gm[0].k : "—", gm.length ? rs(gm[0].v) + " · " + pct1(tot ? gm[0].v/tot : 0) : "");
   el("xm-tab").innerHTML = tabela(["Modalidade","Serviços","Valor","% do valor"],
     gm.map(x => [x.k, nf(x.n), rsC(x.v), pct1(tot ? x.v/tot : 0)]),
     gm.length ? ["Total", nf(sv.length), rsC(tot), "100,0%"] : null);
@@ -7276,10 +7371,10 @@ function pgComFechado(){
     ? comSel(pg, todas, r => mesK(r[DFE]))
     : semSel(pg, todas, r => r[DFE]);
   el("xf-kpis").innerHTML =
-      kpi("Valor fechado", rsC(soma(rows, vfec)), `${nf(rows.length)} contratos`)
+      kpi("Valor fechado", rs(soma(rows, vfec)), `${nf(rows.length)} contratos`)
     + kpi("Ticket por contrato", rows.length ? rs(soma(rows, vfec)/rows.length) : "—", "valor fechado ÷ contratos")
     + kpi("Clientes", nf(new Set(rows.map(cli)).size), "com contrato no recorte")
-    + kpi("Valor estimado", rsC(soma(rows, vest)), "o que foi proposto nessas obras");
+    + kpi("Valor estimado", rs(soma(rows, vest)), "o que foi proposto nessas obras");
 
   if(escCF === "mes"){
     const {g, rot} = porMes(todas, r => r[DFE], {v: vfec, n: () => 1});
@@ -7339,11 +7434,11 @@ function pgComMetas(){
   const pintado = s => `<span style="color:${cor}">${s}</span>`;
   const pctDif = meta ? Math.abs(dif) / meta : 0;
   el("xg-kpis").innerHTML =
-      kpi("Valor fechado", rsC(fech), `${nf(rows.length)} contratos`)
-    + kpi("Meta do período", rsC(meta), `${nf(metas.length)} semanas de meta`)
+      kpi("Valor fechado", rs(fech), `${nf(rows.length)} contratos`)
+    + kpi("Meta do período", rs(meta), `${nf(metas.length)} semanas de meta`)
     + kpi("Atingimento", meta ? pintado(pct1(fech/meta)) : "—",
-          meta ? (bom ? "meta batida" : "falta " + rsC(meta - fech)) : "sem meta no recorte")
-    + kpi("Acima / abaixo da meta", pintado(rsC(dif)),
+          meta ? (bom ? "meta batida" : "falta " + rs(meta - fech)) : "sem meta no recorte")
+    + kpi("Acima / abaixo da meta", pintado(rs(dif)),
           meta ? pintado(`${bom ? "+" : "−"}${pct1(pctDif)}`) + (bom ? " acima da meta" : " abaixo da meta") : "");
 
   /* meta e fechado mês a mês */
@@ -7458,7 +7553,7 @@ if(aberta){
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
 const {kpi, tabela, gBarras, gGrupos, gSobre, gBarrasH, gLinhas, gRosca, legenda, agrupa,
-       quartaDaSemana, rotSem, esc, vazio, pct1, rsC, COR, MES, MES3, alfa} = G;
+       quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC, COR, MES, MES3, alfa} = G;
 const criarBarra = window.BARRA_FABRICA;
 
 const HOJE = new Date().toISOString().slice(0, 10);
@@ -7773,10 +7868,10 @@ function pgFinVisao(){
   el("fv-sub").textContent = `${nf(rows.length)} medições no recorte`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fv-kpis").innerHTML =
-      kpi("Faturado", rsC(fat), `medido ${rsC(med)} no mesmo recorte`)
-    + kpi("Recebido", rsC(rec), fat ? `${pct1(rec / fat)} do que foi faturado` : "—")
-    + kpi("A receber", rsC(emAberto), `${nf(abertas.length)} notas em aberto · ${rsC(vencido)} vencido`)
-    + kpi("A faturar", rsC(neg), "medições em negociação");
+      kpi("Faturado", rs(fat), `medido ${rs(med)} no mesmo recorte`)
+    + kpi("Recebido", rs(rec), fat ? `${pct1(rec / fat)} do que foi faturado` : "—")
+    + kpi("A receber", rs(emAberto), `${nf(abertas.length)} notas em aberto · ${rs(vencido)} vencido`)
+    + kpi("A faturar", rs(neg), "medições em negociação");
 
   /* os três prazos, medidos nas linhas que já fecharam o ciclo dentro do recorte */
   el("fv-prazos").innerHTML = CICLOS.map(cl => {
@@ -7831,11 +7926,11 @@ function pgFinMedicoes(){
   const pzMedia = pz.length ? pz.reduce((a, v) => a + v, 0) / pz.length : 0;
 
   el("fm-kpis").innerHTML =
-      kpi("Medido", rsC(tot), `${nf(comRev.length)} medições`)
+      kpi("Medido", rs(tot), `${nf(comRev.length)} medições`)
     + kpi("Prazo para enviar a medição", pz.length ? nf(mediana(pz)) + " dias" : "—",
           pz.length ? `mediana de ${nf(pz.length)} medições · média ${nf(pzMedia, 1)} dias · do último dia de serviço até a revisão`
                     : "sem data de fim de serviço no recorte")
-    + kpi("Ajuste na revisão", (desc >= 0 ? "−" : "+") + rsC(Math.abs(desc)),
+    + kpi("Ajuste na revisão", (desc >= 0 ? "−" : "+") + rs(Math.abs(desc)),
           desc >= 0 ? "desconto concedido ao cliente" : "acréscimo negociado");
 
   el("fm-sem").innerHTML = barrasSemana(porSemana(rows, "medido", no), pg, "var(--s2)", "Medido — valor revisado da medição");
@@ -7879,11 +7974,11 @@ function pgFinFatura(){
   el("fj-sub").textContent = `${nf(notas.length)} notas emitidas`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fj-kpis").innerHTML =
-      kpi("Faturado", rsC(tot), `${nf(notas.length)} notas emitidas`)
+      kpi("Faturado", rs(tot), `${nf(notas.length)} notas emitidas`)
     + kpi("Prazo da medição até a nota", pz.length ? nf(mediana(pz)) + " dias" : "—",
           pz.length ? `mediana de ${nf(pz.length)} notas · média ${nf(pzMedia, 1)} dias · do envio da medição até a emissão`
                     : "sem data de envio no recorte")
-    + kpi("Melhor semana", melhor ? rsC(melhor[1]) : "—",
+    + kpi("Melhor semana", melhor ? rs(melhor[1]) : "—",
           melhor ? (() => { const r = rotuloSemana(melhor[0]);
                             return `semana ${r.n} de ${r.m} · ${nf(qtdMelhor)} notas · maior faturamento do recorte`; })()
                  : "sem nota emitida no recorte");
@@ -7928,11 +8023,11 @@ function pgFinReceb(){
   el("fr-sub").textContent = `${nf(pagas.length)} recebimentos`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fr-kpis").innerHTML =
-      kpi("Recebido", rsC(tot), `${nf(pagas.length)} notas pagas`)
+      kpi("Recebido", rs(tot), `${nf(pagas.length)} notas pagas`)
     + kpi("Prazo típico", prazos.length ? nf(prazoTipico) + " dias" : "—",
           prazos.length ? `mediana de ${nf(prazos.length)} notas · média ${nf(prazos.reduce((a,v)=>a+v,0)/prazos.length, 1)} dias · da emissão da nota até o pagamento`
                         : "sem nota paga no recorte")
-    + kpi("Multa e juros", rsC(mj), "cobrados por atraso e efetivamente recebidos");
+    + kpi("Multa e juros", rs(mj), "cobrados por atraso e efetivamente recebidos");
 
   el("fr-sem").innerHTML = barrasSemana(porSemana(rows, "recebido", no), pg, "var(--s3)", "Recebido — líquido com multa e juros");
   ligaSel("fr-sem", pg, redesenha(pg));
@@ -8017,13 +8112,13 @@ function pgFinProg(){
      clicar de novo (ou no primeiro cartão) devolve tudo */
   const b = (id, ...a) => kpi(a[0], a[1], a[2], {sel: id, ativo: FP_SEL === id});
   el("fp-kpis").innerHTML =
-      b("", "Total em aberto", rsC(tot), `${nf(emAberto.length)} notas · ${rsC(tot - totVenc)} ainda no prazo`)
-    + b("venc", "Vencido total", rsC(totVenc), `${nf(venc.length)} notas com prazo estourado`)
-    + b("normal", "Vencido em cobrança normal", rsC(normal),
+      b("", "Total em aberto", rs(tot), `${nf(emAberto.length)} notas · ${rs(tot - totVenc)} ainda no prazo`)
+    + b("venc", "Vencido total", rs(totVenc), `${nf(venc.length)} notas com prazo estourado`)
+    + b("normal", "Vencido em cobrança normal", rs(normal),
           `${nf(venc.length - qtd("Protestado") - qtd("Processo Judicial") - qtd("Devedores Duvidosos"))} notas · é o que ainda se cobra direto`)
-    + b("Protestado", "🏛️ Protestado", rsC(protesto), `${nf(qtd("Protestado"))} notas em cartório`)
-    + b("Processo Judicial", "⚖️ Processo judicial", rsC(acao), `${nf(qtd("Processo Judicial"))} notas em ação`)
-    + b("Devedores Duvidosos", "🚩 Devedores duvidosos", rsC(duvidoso), `${nf(qtd("Devedores Duvidosos"))} notas · maior atraso ${nf(pior)} dias`);
+    + b("Protestado", "🏛️ Protestado", rs(protesto), `${nf(qtd("Protestado"))} notas em cartório`)
+    + b("Processo Judicial", "⚖️ Processo judicial", rs(acao), `${nf(qtd("Processo Judicial"))} notas em ação`)
+    + b("Devedores Duvidosos", "🚩 Devedores duvidosos", rs(duvidoso), `${nf(qtd("Devedores Duvidosos"))} notas · maior atraso ${nf(pior)} dias`);
 
   if(!el("fp-kpis").dataset.ligado){
     el("fp-kpis").dataset.ligado = "1";
@@ -8133,8 +8228,8 @@ function pgFinAFaturar(){
 
   el("fa-sub").textContent = `${nf(neg.length)} medições enviadas e ainda em negociação`;
   el("fa-kpis").innerHTML =
-      kpi("A faturar", rsC(tot), `${nf(neg.length)} medições`)
-    + kpi("Medição média", rsC(neg.length ? tot / neg.length : 0), "por medição parada")
+      kpi("A faturar", rs(tot), `${nf(neg.length)} medições`)
+    + kpi("Medição média", rs(neg.length ? tot / neg.length : 0), "por medição parada")
     + kpi("Mais antiga", antiga ? nf(dias(antiga, HOJE)) + " dias" : "—",
           antiga ? "enviada em " + brData(antiga) : "nada em negociação");
 
@@ -8182,10 +8277,10 @@ function pgFinPanorama(){
   el("fn-sub").textContent = (anos.length ? anos.join(", ") : "Todas as datas")
     + ` · ${nf(rows.length)} medições no recorte`;
   el("fn-kpis").innerHTML =
-      kpi("Recebimentos", rsC(rec), "dinheiro que entrou")
-    + kpi("A faturar", rsC(neg), "em negociação, sem nota")
-    + kpi("Faturado", rsC(fat), "valor aprovado com nota emitida")
-    + kpi("Medido", rsC(med), "valor revisado das medições enviadas");
+      kpi("Recebimentos", rs(rec), "dinheiro que entrou")
+    + kpi("A faturar", rs(neg), "em negociação, sem nota")
+    + kpi("Faturado", rs(fat), "valor aprovado com nota emitida")
+    + kpi("Medido", rs(med), "valor revisado das medições enviadas");
 
   /* o novo: medido, faturado e recebido lado a lado */
   const d = porMes(rows, "medido", no), b = porMes(rows, "faturado", no), c = porMes(rows, "recebido", no);
@@ -8232,10 +8327,10 @@ function pgFinFatRec(){
   el("ft-sub").textContent = (anos.length ? anos.join(", ") : "Todas as datas")
     + " · tudo medido pela competência da nota, em valor líquido";
   el("ft-kpis").innerHTML =
-      kpi("Emitido", rsC(emitido), `${nf(notas.length)} notas no recorte`)
-    + kpi("Já recebido", rsC(liquidado),
+      kpi("Emitido", rs(emitido), `${nf(notas.length)} notas no recorte`)
+    + kpi("Já recebido", rs(liquidado),
           emitido ? `${pct1(liquidado / emitido)} do valor emitido` : "—")
-    + kpi("Falta receber", rsC(emitido - liquidado), `multa e juros à parte: ${rsC(encargos)}`);
+    + kpi("Falta receber", rs(emitido - liquidado), `multa e juros à parte: ${rs(encargos)}`);
 
   /* por competência: de cada mês de emissão, quanto já voltou */
   const porComp = new Map();
@@ -8383,8 +8478,8 @@ function pgFinMeta(){
 
   el("fg-sub").textContent = `${anoAlvo} · comparação até ${brData(corte)}`;
   el("fg-kpis").innerHTML =
-      kpi("Meta acumulada", rsC(meta), `até ${brData(corte)}`)
-    + kpi("Faturado", rsC(fat), `${nf(mm.length)} meses no acumulado`)
+      kpi("Meta acumulada", rs(meta), `até ${brData(corte)}`)
+    + kpi("Faturado", rs(fat), `${nf(mm.length)} meses no acumulado`)
     + kpi("Percentual da meta",
           meta ? `<span style="color:${cor}">${(desvio >= 0 ? "+" : "") + nf(desvio * 100, 1)}%</span>` : "—",
           meta ? `<span style="color:${cor}">${desvio >= 0 ? "acima da meta" : "abaixo da meta"}</span>`
@@ -8478,9 +8573,9 @@ function pgFinClientes(){
   el("fk-sub").textContent = `${nf(cli.length)} clientes com nota emitida`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fk-kpis").innerHTML =
-      kpi("Clientes", nf(cli.length), `${nf(notas.length)} notas · ${rsC(tot)} faturados`)
+      kpi("Clientes", nf(cli.length), `${nf(notas.length)} notas · ${rs(tot)} faturados`)
     + kpi("Maior cliente", cli.length ? pct1(parte(1)) : "—",
-          cli.length ? `${cli[0].k} · ${rsC(cli[0].fat)}` : "—")
+          cli.length ? `${cli[0].k} · ${rs(cli[0].fat)}` : "—")
     + kpi("Os 5 maiores", cli.length ? pct1(parte(5)) : "—", "do faturamento do recorte")
     + kpi("Os 10 maiores", cli.length ? pct1(parte(10)) : "—",
           parte(5) > 0.7 ? "carteira concentrada — risco em poucos nomes" : "carteira distribuída");
@@ -8529,12 +8624,12 @@ function pgFinDesconto(){
   el("fd-sub").textContent = `${nf(med.length)} medições revisadas`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fd-kpis").innerHTML =
-      kpi("Medido bruto", rsC(bruto), `${nf(med.length)} medições, antes da revisão`)
-    + kpi("Desconto na revisão", rsC(bruto - rev),
+      kpi("Medido bruto", rs(bruto), `${nf(med.length)} medições, antes da revisão`)
+    + kpi("Desconto na revisão", rs(bruto - rev),
           bruto ? `${pct1((bruto - rev) / bruto)} do medido bruto` : "—")
-    + kpi("Desconto na aprovação", rsC(revNf - apr),
+    + kpi("Desconto na aprovação", rs(revNf - apr),
           revNf ? `${pct1((revNf - apr) / revNf)} do revisado que virou nota` : "sem nota no recorte")
-    + kpi("Perda total", rsC(bruto - rev + revNf - apr),
+    + kpi("Perda total", rs(bruto - rev + revNf - apr),
           bruto ? `${pct1(bruto ? (bruto - rev + revNf - apr) / bruto : 0)} do que saiu de campo` : "—");
 
   el("fd-funil").innerHTML = gBarras([
@@ -8718,12 +8813,12 @@ function pgPanoramaGeral(){
   const API = window.COM_API;
   const fc = (API && API.temDados()) ? API.fechado(noDia) : null;
   el("pn-kpis").innerHTML =
-      (fc ? kpi("Fechado", rsC(fc.valor), `${nf(fc.contratos)} contratos no período`)
+      (fc ? kpi("Fechado", rs(fc.valor), `${nf(fc.contratos)} contratos no período`)
           : kpi("Fechado", "—", "sem dados do comercial no servidor"))
-    + bt("prod", "Produzido", rsC(totPer.prod), "receita dos serviços executados no período")
-    + bt("med", "Medido", rsC(totPer.med), "valor revisado, na data da revisão")
-    + bt("fat", "Faturado", rsC(totPer.fat), "valor aprovado, na data da nota")
-    + bt("rec", "Recebido", rsC(totPer.rec), "líquido recebido, na data do pagamento");
+    + bt("prod", "Produzido", rs(totPer.prod), "receita dos serviços executados no período")
+    + bt("med", "Medido", rs(totPer.med), "valor revisado, na data da revisão")
+    + bt("fat", "Faturado", rs(totPer.fat), "valor aprovado, na data da nota")
+    + bt("rec", "Recebido", rs(totPer.rec), "líquido recebido, na data do pagamento");
 
   /* ---- a coorte: das medições revisadas DENTRO do recorte, quanto já voltou ----
      Aqui a linha é a medição, não a obra. Uma medição revisada em março entra em
