@@ -438,7 +438,7 @@ select.sel{
 .cmp-bloco:first-of-type{margin-top:10px; padding-top:0; border-top:0}
 .cmp-datas{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px}
 .cmp-datas label{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-2)}
-.cmp-datas input{font-family:inherit; font-size:12px; color:var(--ink); background:var(--surface);
+.cmp-datas input, .cmp-datas select{font-family:inherit; font-size:12px; color:var(--ink); background:var(--surface);
   border:1px solid var(--line-strong); border-radius:7px; padding:5px 8px}
 .cmp-datas .cmp-tot{margin-left:auto; font-family:"IBM Plex Mono",monospace; font-size:11px;
   letter-spacing:.08em; text-transform:uppercase; color:var(--ink-3)}
@@ -540,6 +540,11 @@ select.sel{
 .dica span{display:flex; gap:12px; justify-content:space-between; font-variant-numeric:tabular-nums; color:var(--ink)}
 .dica i{font-style:normal; color:var(--ink-2)}
 .graf .faixa{cursor:crosshair}
+/* cabeçalho que ordena: uma seta aparece na coluna em uso */
+th.ord-ok{cursor:pointer; user-select:none}
+th.ord-ok:hover{color:var(--ink)}
+th .ord-seta{display:inline-block; margin-left:5px; font-size:9px; opacity:.28; vertical-align:middle}
+th.ord-ativa .ord-seta{opacity:1; color:var(--s1)}
 /* a faixa cobre a coluna inteira: sem isto, passar o mouse deixaria de
    acender a barra como acendia antes. Agora a coluna toda acende. */
 .graf .faixa.clicavel:hover{fill:var(--s1); fill-opacity:.07}
@@ -3603,6 +3608,9 @@ const brData = s => s.split("-").reverse().join("/");
 
 /* ---------- agregação ---------- */
 const soma = (rows, f) => rows.reduce((a,r) => a + f(r), 0);
+/* o .n de cada grupo é a contagem de linhas e já sai pronto daqui — quem chama
+   NÃO deve passar um campo chamado "n" em campos, senão a linha é contada duas
+   vezes (era o que fazia a tabela mês a mês mostrar 150 consultas onde havia 75). */
 function agrupa(rows, chave, campos){
   const m = new Map();
   rows.forEach(r => {
@@ -5300,6 +5308,123 @@ window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
   document.querySelectorAll("svg.graf").forEach(trata);
 })();
 
+/* ============================================================
+   ORDENAR QUALQUER TABELA PELO CABEÇALHO
+   Um clique ordena, o segundo inverte, o terceiro devolve a ordem original.
+   O tipo da coluna sai do próprio conteúdo: data, número (inclusive R$ 35,54 K
+   e 12,3%) ou texto. O rodapé de total nunca entra na ordenação.
+   ============================================================ */
+(function(){
+  const txt = td => (td ? td.textContent : "").trim();
+  /* célula da coluna i contando colspan: na tabela de gratificação a linha de
+     ajuste ocupa quatro colunas com uma célula só, e sem isto a comparação
+     pegaria a coluna errada */
+  const cel = (tr, i) => {
+    let k = 0;
+    for(const td of tr.cells){
+      const n = td.colSpan || 1;
+      if(i < k + n) return td;
+      k += n;
+    }
+    return null;
+  };
+  const ehData = t => /^\d{1,2}\/\d{1,2}(\/\d{2,4})?$/.test(t);
+  const comoData = t => {
+    const p = t.split("/");
+    const ano = p[2] === undefined ? "9999" : (p[2].length === 2 ? "20" + p[2] : p[2]);
+    return ano + p[1].padStart(2,"0") + p[0].padStart(2,"0");
+  };
+  const comoNum = t => {
+    if(!t || t === "\u2014" || t === "-") return null;
+    const m = t.replace(/\s/g, "");
+    const mult = /k$/i.test(m) ? 1e3 : /m$/i.test(m) ? 1e6 : 1;
+    const limpo = m.replace(/r\$/i, "").replace(/[km%]$/i, "").replace(/\./g, "").replace(",", ".");
+    const v = parseFloat(limpo);
+    return isNaN(v) ? null : v * mult;
+  };
+  const tipoDaColuna = (linhas, i) => {
+    let datas = 0, nums = 0, vistos = 0;
+    for(const tr of linhas.slice(0, 30)){
+      const t = txt(cel(tr, i));
+      if(!t || t === "\u2014") continue;
+      vistos++;
+      if(ehData(t)) datas++;
+      else if(comoNum(t) !== null) nums++;
+    }
+    if(!vistos) return "texto";
+    if(datas / vistos >= 0.8) return "data";
+    if(nums  / vistos >= 0.8) return "num";
+    return "texto";
+  };
+
+  function liga(tb){
+    if(tb.dataset.ord) return;
+    const cab = tb.tHead && tb.tHead.rows[0];
+    const corpo = tb.tBodies[0];
+    if(!cab || !corpo || corpo.rows.length < 2) return;
+    tb.dataset.ord = "1";
+    [...corpo.rows].forEach((tr, i) => tr.dataset.ordI = i);
+
+    [...cab.cells].forEach((th, i) => {
+      if(th.colSpan > 1) return;
+      th.classList.add("ord-ok");
+      th.insertAdjacentHTML("beforeend", `<span class="ord-seta">\u25b2\u25bc</span>`);
+      th.addEventListener("click", () => {
+        const linhas = [...corpo.rows];
+        const mesma = tb.dataset.ordCol === String(i);
+        const estado = mesma ? (tb.dataset.ordDir === "asc" ? "desc" : tb.dataset.ordDir === "desc" ? "" : "asc") : "asc";
+        tb.dataset.ordCol = estado ? String(i) : "";
+        tb.dataset.ordDir = estado;
+        [...cab.cells].forEach(c => {
+          c.classList.remove("ord-ativa");
+          const sp = c.querySelector(".ord-seta");
+          if(sp) sp.textContent = "\u25b2\u25bc";
+        });
+        if(!estado){
+          linhas.sort((a, b2) => (+a.dataset.ordI) - (+b2.dataset.ordI));
+        }else{
+          const tipo = tipoDaColuna(linhas, i);
+          const sinal = estado === "asc" ? 1 : -1;
+          linhas.sort((a, b2) => {
+            const ta = txt(cel(a, i)), tbv = txt(cel(b2, i));
+            if(tipo === "num"){
+              const na = comoNum(ta), nb = comoNum(tbv);
+              if(na === null && nb === null) return 0;
+              if(na === null) return 1;          /* vazio sempre no fim */
+              if(nb === null) return -1;
+              return (na - nb) * sinal;
+            }
+            if(tipo === "data"){
+              const da = ehData(ta) ? comoData(ta) : "", db = ehData(tbv) ? comoData(tbv) : "";
+              if(!da && !db) return 0;
+              if(!da) return 1;
+              if(!db) return -1;
+              return da.localeCompare(db) * sinal;
+            }
+            if(!ta && !tbv) return 0;
+            if(!ta) return 1;
+            if(!tbv) return -1;
+            return ta.localeCompare(tbv, "pt-BR", {numeric:true, sensitivity:"base"}) * sinal;
+          });
+          th.classList.add("ord-ativa");
+          const sp = th.querySelector(".ord-seta");
+          if(sp) sp.textContent = estado === "asc" ? "\u25b2" : "\u25bc";
+        }
+        linhas.forEach(tr => corpo.appendChild(tr));
+      });
+    });
+  }
+
+  const varre = no => {
+    if(no.nodeType !== 1) return;
+    if(no.matches && no.matches("table")) liga(no);
+    else if(no.querySelectorAll) no.querySelectorAll("table").forEach(liga);
+  };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(varre)))
+    .observe(document.body, {childList:true, subtree:true});
+  document.querySelectorAll("table").forEach(liga);
+})();
+
 window.GRAF = {svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
@@ -6901,54 +7026,77 @@ const CMP = {};
 function comparador(id, cfg){
   const cx = el(id + "-cmp");
   if(!cx) return;
+  /* a escolha é por SEMANA, não por data solta: o gráfico é semanal, e um
+     recorte no meio da semana deixaria a primeira e a última coluna pela
+     metade — justamente as que a comparação olha. A semana aqui é a mesma do
+     resto do painel: segunda a domingo, pertencendo ao mês da sua quarta. */
+  const chaveSem = d => quartaDaSemana(d).toISOString().slice(0,10);
+  const semanas = [...new Set(L.map(r => cfg.data(r)).filter(Boolean).map(chaveSem))].sort();
+  if(semanas.length < 2){ cx.innerHTML = ""; return; }
+  const rotSemana = k => {
+    const r = rotSem(k);
+    return `semana ${r.n} de ${MES3[r.m]}/${k.slice(0,4)}`;
+  };
   if(!CMP[id]){
-    /* começa comparando os dois últimos anos que existem na base */
-    const anos = [...new Set(L.map(r => String(cfg.data(r) || "").slice(0,4)).filter(Boolean))].sort();
-    const aB = anos[anos.length-1] || String(new Date().getFullYear());
-    const aA = anos[anos.length-2] || aB;
-    CMP[id] = {a:{de:aA+"-01-01", ate:aA+"-12-31"}, b:{de:aB+"-01-01", ate:aB+"-12-31"}};
+    /* abre comparando os dois últimos anos inteiros que existem na base */
+    const anos = [...new Set(semanas.map(k => k.slice(0,4)))].sort();
+    const aB = anos[anos.length-1], aA = anos[anos.length-2] || aB;
+    const doAno = a => semanas.filter(k => k.slice(0,4) === a);
+    const A = doAno(aA), B = doAno(aB);
+    CMP[id] = {a:{de:A[0], ate:A[A.length-1]}, b:{de:B[0], ate:B[B.length-1]}};
   }
   const st = CMP[id];
+  /* semana que sumiu da base (reimportação) não pode travar a escolha */
+  ["a","b"].forEach(k => {
+    if(!semanas.includes(st[k].de))  st[k].de  = semanas[0];
+    if(!semanas.includes(st[k].ate)) st[k].ate = semanas[semanas.length-1];
+  });
 
   function desenha(){
     ["a","b"].forEach(k => {
       const per = st[k];
-      cx.querySelector(`input[data-cmp="${k}"][data-campo="de"]`).value  = per.de;
-      cx.querySelector(`input[data-cmp="${k}"][data-campo="ate"]`).value = per.ate;
+      cx.querySelectorAll(`select[data-cmp="${k}"]`).forEach(sel => {
+        sel.value = per[sel.dataset.campo];
+      });
       const linhas = L.filter(r => {
         const d = cfg.data(r);
-        return d && d >= per.de && d <= per.ate;
+        if(!d) return false;
+        const sk = chaveSem(d);
+        return sk >= per.de && sk <= per.ate;
       });
-      cx.querySelector(`[data-cmp-tot="${k}"]`).textContent = cfg.total(linhas);
+      const nsem = semanas.filter(x => x >= per.de && x <= per.ate).length;
+      cx.querySelector(`[data-cmp-tot="${k}"]`).textContent =
+        cfg.total(linhas) + ` · ${nsem} ${nsem === 1 ? "semana" : "semanas"}`;
       põe(`${id}-cmp-${k}`,
         linhas.length
           ? gPilha(pilhaSemana(linhas, {data: cfg.data, f: cfg.f, ...PORCHANCE}, cfg.fmt),
                    SER_CH, Object.assign({semLegenda:true}, cfg.opc || {}))
-          : vazio("Nenhum lançamento neste período."),
+          : vazio("Nenhum lançamento nestas semanas."),
         linhas.length ? SER_CH : null);
     });
   }
 
   if(!cx.dataset.montado){
     cx.dataset.montado = "1";
+    const opcoes = semanas.map(k => `<option value="${k}">${esc(rotSemana(k))}</option>`).join("");
     cx.innerHTML = `
       <h2>${esc(cfg.titulo)}</h2>
-      <p>Dois períodos frente a frente, cada um com a sua data. Não muda com o filtro do alto da tela.</p>
+      <p>Dois períodos frente a frente, cada um escolhido por semana inteira. Não muda com o filtro do alto da tela.</p>
       ` + ["a","b"].map(k => `
       <div class="cmp-bloco">
         <div class="cmp-datas">
-          <label>De <input type="date" data-cmp="${k}" data-campo="de"></label>
-          <label>Até <input type="date" data-cmp="${k}" data-campo="ate"></label>
+          <label>Da <select data-cmp="${k}" data-campo="de">${opcoes}</select></label>
+          <label>Até a <select data-cmp="${k}" data-campo="ate">${opcoes}</select></label>
           <span class="cmp-tot" data-cmp-tot="${k}"></span>
         </div>
         <div class="rolagem-x" id="${id}-cmp-${k}"></div>
         <div class="legenda-fora" id="${id}-cmp-${k}-leg"></div>
       </div>`).join("");
-    cx.querySelectorAll("input[type=date]").forEach(inp =>
-      inp.addEventListener("change", () => {
-        const per = st[inp.dataset.cmp];
-        per[inp.dataset.campo] = inp.value;
-        if(per.de && per.ate && per.de > per.ate){   /* data trocada: ajeita sozinho */
+    cx.querySelectorAll("select[data-cmp]").forEach(sel =>
+      sel.addEventListener("change", () => {
+        const per = st[sel.dataset.cmp];
+        per[sel.dataset.campo] = sel.value;
+        if(per.de > per.ate){                      /* escolha invertida: ajeita sozinho */
           const t = per.de; per.de = per.ate; per.ate = t;
         }
         desenha();
@@ -7063,7 +7211,7 @@ function pgComConsultas(){
   avisoSel("xc-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComConsultas);
 
   const {g, rot} = porMes(todas, r => r[DCH],
-    {n: () => 1, vest, vprop: r => r[DPR] ? vest(r) : 0, prop: r => r[DPR] ? 1 : 0});
+    {vest, vprop: r => r[DPR] ? vest(r) : 0, prop: r => r[DPR] ? 1 : 0});
   el("xc-mes").innerHTML = tabela(["Mês","Consultas","Propostas","Valor estimado","Valor com proposta","Ticket médio"],
     g.map(m => [rot(m.k), nf(m.n), nf(m.prop), rsC(m.vest), rsC(m.vprop), m.n ? rs(m.vprop/m.n) : "—"]),
     g.length ? ["Total", nf(todas.length), nf(todas.filter(r => r[DPR]).length),
@@ -7136,7 +7284,7 @@ function pgComPropostas(){
      janeiro foi proposto meses antes. Os meses mais recentes aparecem baixos
      porque ainda não deu tempo de fechar. */
   const {g, rot} = porMes(todas, r => r[DPR],
-    {n: () => 1, vest, vfec: r => ehFechado(r) ? vest(r) : 0,
+    {vest, vfec: r => ehFechado(r) ? vest(r) : 0,
      fec: r => ehFechado(r) ? 1 : 0});
   const tn = todas.length, tv = soma(todas, vest);
   const tf = todas.filter(ehFechado).length, tvf = soma(todas.filter(ehFechado), vest);
@@ -7183,18 +7331,18 @@ function pgComResumo(){
     serF, {selecao: selDe(pg), bw:30, semLegenda: true}), serF, pg, pgComResumo);
   avisoSel("xr-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComResumo);
 
-  const gf = agrupa(rows, via, {n: () => 1}).sort((a,b) => b.n - a.n);
+  const gf = agrupa(rows, via, {}).sort((a,b) => b.n - a.n);
   const tf = gf.reduce((a,x) => a + x.n, 0);
   el("xr-fontes").innerHTML = gRosca(
     gf.map((x,i) => ({nome: x.k, val: x.n, txt: nf(x.n), cor: COR[i % COR.length]})),
     {centro: nf(tf)}) + legenda(gf.map((x,i) => ({nome: x.k, txt: pct1(tf ? x.n/tf : 0), cor: COR[i % COR.length]})));
 
-  const gs = agrupa(rows, sta, {n: () => 1}).sort((a,b) => b.n - a.n);
+  const gs = agrupa(rows, sta, {}).sort((a,b) => b.n - a.n);
   el("xr-status").innerHTML = gRosca(
     gs.map((x,i) => ({nome: x.k, val: x.n, txt: nf(x.n), cor: COR[i % COR.length]})),
     {centro: nf(rows.length)}) + legenda(gs.map((x,i) => ({nome: x.k, txt: pct1(rows.length ? x.n/rows.length : 0), cor: COR[i % COR.length]})));
 
-  const ge = agrupa(rows, uf, {n: () => 1, vest}).sort((a,b) => b.vest - a.vest);
+  const ge = agrupa(rows, uf, {vest}).sort((a,b) => b.vest - a.vest);
   el("xr-uf").innerHTML = tabela(["Estado","Consultas","Valor estimado","% do valor"],
     ge.map(x => [x.k || "—", nf(x.n), rsC(x.vest), pct1(soma(rows, vest) ? x.vest/soma(rows, vest) : 0)]),
     ge.length ? ["Total", nf(rows.length), rsC(soma(rows, vest)), "100,0%"] : null);
@@ -7224,12 +7372,12 @@ function pgComClientes(){
     gsv.map((x,i) => ({nome: x.k, val: x.v, txt: rsC(x.v), cor: COR[i % COR.length]})),
     {centro: rsC(tv)}) + legenda(gsv.map((x,i) => ({nome: x.k, txt: pct1(tv ? x.v/tv : 0), cor: COR[i % COR.length]})));
 
-  const gsn = agrupa(rows, setor, {n: () => 1}).sort((a,b) => b.n - a.n);
+  const gsn = agrupa(rows, setor, {}).sort((a,b) => b.n - a.n);
   el("xn-setor-n").innerHTML = gRosca(
     gsn.map((x,i) => ({nome: x.k, val: x.n, txt: nf(x.n), cor: COR[i % COR.length]})),
     {centro: nf(rows.length)}) + legenda(gsn.map((x,i) => ({nome: x.k, txt: pct1(rows.length ? x.n/rows.length : 0), cor: COR[i % COR.length]})));
 
-  const gt = filtraG("cli", agrupa(rows, cli, {n: () => 1, vest, vfec}), x => x.k)
+  const gt = filtraG("cli", agrupa(rows, cli, {vest, vfec}), x => x.k)
              .sort((a,b) => b.vfec - a.vfec || b.vest - a.vest);
   el("xn-tab").innerHTML = tabela(["Cliente","Consultas","Valor estimado","Valor fechado","Conversão"],
     gt.map(x => [x.k, nf(x.n), rsC(x.vest), rsC(x.vfec), pct1(x.vest ? x.vfec/x.vest : 0)]),
@@ -7257,7 +7405,7 @@ function pgComRelev(){
   põe("xv-rs",  gPilha(pilhaSemana(rows, {...cfg, f: vest}, v => rsC(v)), ser,
                        {semRotulo: true, semLegenda: true}), ser);
 
-  const g = agrupa(rows, rel, {n: () => 1, vest, vfec, fec: r => ehFechado(r) ? 1 : 0})
+  const g = agrupa(rows, rel, {vest, vfec, fec: r => ehFechado(r) ? 1 : 0})
             .sort((a,b) => RELS.indexOf(a.k) - RELS.indexOf(b.k));
   el("xv-tab").innerHTML = tabela(["Relevância","Consultas","Valor estimado","Fechados","Valor fechado","Conversão"],
     g.map(x => [x.k, nf(x.n), rsC(x.vest), nf(x.fec), rsC(x.vfec), pct1(x.n ? x.fec/x.n : 0)]),
@@ -7350,7 +7498,7 @@ function pgComModalidade(){
     ser, {bw:46, gap:12, h:330, semRotulo: true, semLegenda: true}), ser);
 
   const tot = sv.reduce((a,s) => a+s.valor, 0);
-  const gm = agrupa(sv, s => s.nome, {v: s => s.valor, n: () => 1}).sort((a,b) => b.v - a.v);
+  const gm = agrupa(sv, s => s.nome, {v: s => s.valor}).sort((a,b) => b.v - a.v);
   el("xm-kpis").innerHTML =
       kpi("Valor contratado", rs(tot), `${nf(sv.length)} serviços`)
     + kpi("Modalidades", nf(mods.length), "com contrato no recorte")
@@ -7376,7 +7524,7 @@ function pgComFechado(){
     + kpi("Valor estimado", rs(soma(rows, vest)), "o que foi proposto nessas obras");
 
   if(escCF === "mes"){
-    const {g, rot} = porMes(todas, r => r[DFE], {v: vfec, n: () => 1});
+    const {g, rot} = porMes(todas, r => r[DFE], {v: vfec});
     põe("xf-graf", gBarras(g.map(x => ({
         rot: rot(x.k), val: x.v, txt: rsC(x.v), cor:"var(--s1)", chave:x.k})),
       {bw:46, gap:11, h:300, base:30, selecao: selDe(pg), dica:true, rotuloDica:"Valor fechado"}),
@@ -7412,11 +7560,20 @@ function pgComFechado(){
     ? rows.filter(r => SERVICOS.some(s => s.r === r && s.valor !== null && sm.has(s.nome)))
     : rows;
   const lista = comMod.slice().sort((a,b) => b[DFE].localeCompare(a[DFE]) || N(b[VFEC]) - N(a[VFEC]));
+  /* nesta tabela o valor vai com duas casas também na faixa dos milhares:
+     R$ 33,95 K em vez de R$ 34 K. Só aqui — contrato a contrato o arredondamento
+     esconde diferença que importa. */
+  const rsC2 = v => {
+    const a = Math.abs(v || 0);
+    if(a >= 1e6) return "R$" + nf(v/1e6, 2) + " M";
+    if(a >= 1e3) return "R$" + nf(v/1e3, 2) + " K";
+    return "R$" + nf(v, 2);
+  };
   el("xf-tab").innerHTML = `<div class="tab-cheia">` + tabela(
     ["Cliente","Responsável","Serviço","Cidade","Valor fechado","Fechamento"],
     lista.map(r => [cli(r), esc(resp(r)), esc(srv(r)), esc(cidadeUF(r)),
-                    rsC(N(r[VFEC])), brData(r[DFE])]),
-    lista.length ? ["Total","","","", rsC(soma(lista, r => N(r[VFEC]))), nf(lista.length) + " contratos"] : null)
+                    rsC2(N(r[VFEC])), brData(r[DFE])]),
+    lista.length ? ["Total","","","", rsC2(soma(lista, r => N(r[VFEC]))), nf(lista.length) + " contratos"] : null)
     + `</div>`;
 }
 
