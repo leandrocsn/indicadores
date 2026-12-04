@@ -7794,10 +7794,22 @@ const pill = p => {
 
 let SEL = null;                 /* índice da simulação aberta */
 
+/* ----- pacote antigo, gravado antes da exportação completa existir -----
+   Ele tinha outra ordem: [nome, local, versões, atualizada, receita, margem de
+   contribuição, margem, MC real, margem real]. Lido com a ordem nova, a receita
+   virava o número de versões e o custo virava a data. Aqui ele é convertido na
+   leitura, então o painel continua certo mesmo antes de a planilha nova subir. */
+const linhasDo = pac => {
+  if(!pac || !pac.linhas) return [];
+  if(pac.completo === undefined)
+    return pac.linhas.map(l => [l[0], l[1], l[4], null, null, l[5], l[6], ""]);
+  return pac.linhas;
+};
+
 /* ---------- a tela ---------- */
 function pgPreMargem(){
   const pac = window.PM || null;
-  const L = (pac && pac.linhas) || [];
+  const L = linhasDo(pac);
   if(!L.length){
     el("pm-kpis").innerHTML = "";
     el("pm-ficha").hidden = true;
@@ -7858,7 +7870,7 @@ function pgPreMargem(){
 /* ---------- a ficha de uma simulação ---------- */
 function ficha(){
   const pac = window.PM || {};
-  const L = pac.linhas || [];
+  const L = linhasDo(pac);
   const box = el("pm-ficha");
   document.querySelectorAll("#pm-tab tr.pm-aberta").forEach(tr => tr.classList.remove("pm-aberta"));
   if(SEL === null || !L[SEL]){ box.hidden = true; box.innerHTML = ""; return; }
