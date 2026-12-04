@@ -544,9 +544,9 @@ select.sel{
 /* pré-margem: pastilha da margem, linha clicável e retrato */
 .pm-pill{display:inline-block; padding:2px 9px; border-radius:999px; font-weight:700; font-size:11.5px}
 .pm-loc{display:block; color:var(--ink-3); font-size:11px; margin-top:2px}
-#pm-tab table tbody tr{cursor:pointer}
-#pm-tab table tbody tr:hover{background:var(--surface-2)}
-#pm-tab table tbody tr.pm-aberta{background:var(--surface-2)}
+#pm-tab table tbody tr, #mt-tab table tbody tr{cursor:pointer}
+#pm-tab table tbody tr:hover, #mt-tab table tbody tr:hover{background:var(--surface-2)}
+#pm-tab table tbody tr.pm-aberta, #mt-tab table tbody tr.pm-aberta{background:var(--surface-2)}
 .pm-retrato{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-top:4px}
 .pm-retrato > div{background:var(--surface-2); border-radius:10px; padding:11px 13px}
 .pm-retrato b{display:block; font-size:19px; font-weight:700; margin-top:3px}
@@ -1597,6 +1597,8 @@ body.escolhendo{overflow:hidden}
           <div class="rolagem-x" id="mt-casa"></div>
         </div>
 
+        <section class="painel" id="mt-ficha" style="margin-bottom:14px" hidden></section>
+
         <div class="painel" style="margin-bottom:14px">
           <div class="painel-cab">
             <h2 id="mt-tab-t">Margem por obra</h2>
@@ -1607,7 +1609,8 @@ body.escolhendo{overflow:hidden}
               <button type="button" data-v="mod">Modalidade</button>
             </div>
           </div>
-          <p>Troque o corte nos botões ao lado do título. Margem negativa aparece em destaque.</p>
+          <p>Troque o corte nos botões ao lado do título. Clique numa linha para abrir a ficha com a
+             receita e o custo conta a conta. Margem negativa aparece em destaque.</p>
           <div class="rolagem-x rolagem-y" id="mt-tab"></div>
         </div>
 
@@ -4978,6 +4981,15 @@ let mtDim = "obra";
 const mtP   = (v, base) => base ? pct1(v/base) : "—";
 const mtCor = v => v < 0 ? ` style="color:var(--warn); font-weight:700"` : "";
 const mtRS  = v => `<span${mtCor(v)}>${rsC(v)}</span>`;
+/* a mesma pastilha da pré-margem: verde confortável, amarelo apertado, vermelho no vermelho */
+const MT_FAIXAS = [[50, "#1baf7a"], [30, "#eda100"], [-1e9, "#c0392b"]];
+const mtPill = (v, base) => {
+  if(!base) return "\u2014";
+  const p = v / base * 100, c = MT_FAIXAS.find(x => p >= x[0])[1];
+  return `<span class="pm-pill" style="color:${c}; background:${c}22">${nf(p, 1)}%</span>`;
+};
+let MT_SEL = null;      /* chave da linha aberta na ficha */
+let MT_ROWS = [], MT_DM = null;
 const mtRSK = v => `<span${mtCor(v)}>${rs(v)}</span>`;   /* versão do cartão: valor inteiro */
 const mtPC  = (v, base) => `<span${mtCor(v)}>${mtP(v, base)}</span>`;
 
@@ -5052,11 +5064,37 @@ function pgMargem(){
   const dm = MT_DIMS[mtDim];
   el("mt-tab-t").textContent = "Margem por " + dm.cab.toLowerCase().replace("nº da ", "");
   const gr = agrupa(rows, dm.val, {rec: vRS, cus: cCus}).sort((a,b) => b.rec - a.rec);
+  /* guarda o recorte para a ficha poder remontar a obra clicada */
+  MT_ROWS = rows; MT_DM = dm;
+  /* quem é o cliente de cada chave: no corte por obra, o nome entra embaixo do número */
+  const donoDe = new Map();
+  if(mtDim === "obra") rows.forEach(r => {
+    const k = dm.val(r);
+    if(!donoDe.has(k)) donoDe.set(k, nomeCli(r[CL]) || "\u2014");
+  });
   el("mt-tab").innerHTML = tabela(
     [dm.cab, "Lançs.", "Receita", "Custo teórico", "Margem", "Margem %"],
-    gr.map(g => [g.k, nf(g.n), rsC(g.rec), rsC(g.cus), mtRS(g.rec - g.cus), mtPC(g.rec - g.cus, g.rec)]),
-    gr.length ? ["Total", nf(rows.length), rsC(rec), rsC(cus), mtRS(mg), mtPC(mg, rec)] : null);
-  segmentado(el("mt-dim"), v => { mtDim = v; pgMargem(); });
+    gr.map(g => [
+      `<span data-mt="${esc(String(g.k))}"></span><b>${esc(String(g.k))}</b>`
+      + (donoDe.has(g.k) ? `<span class="pm-loc">${esc(donoDe.get(g.k))}</span>` : ""),
+      nf(g.n), rsC(g.rec), rsC(g.cus), mtRS(g.rec - g.cus), mtPill(g.rec - g.cus, g.rec)]),
+    gr.length ? ["Total", nf(rows.length), rsC(rec), rsC(cus), mtRS(mg), mtPill(mg, rec)] : null,
+    {cru0: true});
+  segmentado(el("mt-dim"), v => { mtDim = v; MT_SEL = null; pgMargem(); });
+
+  const cxMT = el("mt-tab");
+  if(!cxMT.dataset.ligado){
+    cxMT.dataset.ligado = "1";
+    cxMT.addEventListener("click", ev => {
+      const tr = ev.target.closest("tr");
+      const marca = tr && tr.querySelector("[data-mt]");
+      if(!marca) return;
+      const k = marca.dataset.mt;
+      MT_SEL = (MT_SEL === k) ? null : k;
+      mtFicha();
+    });
+  }
+  mtFicha();
 
   /* ----- quem não cobre o próprio custo ----- */
   const ruins = agrupa(rows, r => obraBase(nomeObra(r[OB])), {rec: vRS, cus: cCus})
@@ -5082,6 +5120,79 @@ function pgMargem(){
     })),
     [{nome:"Receita faturada", cor:"var(--s1)"}, {nome:"Custo teórico", cor:"var(--s2)"}],
     {h:300, bw:28});
+}
+
+/* ----- ficha de uma linha da margem: receita e custo conta a conta -----
+   Aqui os itens existem de verdade: o consolidado traz as 13 contas de
+   receita e as 11 de custo em cada lançamento. A ficha só soma as linhas
+   daquela obra (ou cliente, equipamento, modalidade) e mostra cada conta
+   com o seu peso. */
+function mtFicha(){
+  const box = el("mt-ficha");
+  if(!box) return;
+  document.querySelectorAll("#mt-tab tr.pm-aberta").forEach(tr => tr.classList.remove("pm-aberta"));
+  if(MT_SEL === null || !MT_DM){ box.hidden = true; box.innerHTML = ""; return; }
+
+  const linhas = MT_ROWS.filter(r => String(MT_DM.val(r)) === MT_SEL);
+  if(!linhas.length){ box.hidden = true; box.innerHTML = ""; MT_SEL = null; return; }
+  const marca = el("mt-tab").querySelector(`[data-mt="${CSS.escape(MT_SEL)}"]`);
+  if(marca && marca.closest("tr")) marca.closest("tr").classList.add("pm-aberta");
+
+  const rec = soma(linhas, vRS), cus = soma(linhas, cCus), mg = rec - cus;
+  const dias = new Set(linhas.map(r => r[D])).size;
+  const maqs = [...new Set(linhas.map(r => nomeMaq(r[MQ])))].filter(Boolean);
+  const mods = [...new Set(linhas.map(r => nomeMod(r[MD])))].filter(Boolean);
+  const cli  = [...new Set(linhas.map(r => nomeCli(r[CL])))].filter(Boolean);
+  const de   = linhas.reduce((a,r) => r[D] < a ? r[D] : a, "9999-99-99");
+  const ate  = linhas.reduce((a,r) => r[D] > a ? r[D] : a, "");
+
+  const conta = (lista, total) => lista
+    .map(c => [c.nome, soma(linhas, c.f)])
+    .filter(x => Math.abs(x[1]) > 0.004)
+    .sort((a,b) => b[1] - a[1])
+    .map(x => [x[0], rsC(x[1]), mtP(x[1], total)]);
+  const tRec = conta(MT_REC, rec), tCus = conta(MT_CUS, cus);
+
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="painel-cab">
+      <div>
+        <h2>${esc(MT_SEL)}</h2>
+        <p class="hint">${esc(MT_DM === MT_DIMS.obra && cli.length ? cli.join(", ") + " \u00b7 " : "")}
+           ${nf(linhas.length)} lan\u00e7amentos \u00b7 ${nf(dias)} ${dias === 1 ? "dia" : "dias"} de obra
+           \u00b7 ${brData(de)} a ${brData(ate)}</p>
+      </div>
+      <button class="btn limpar" type="button" data-mtfecha>fechar</button>
+    </div>
+    <span class="eyebrow">Retrato do previsto</span>
+    <div class="pm-retrato">
+      <div><span class="eyebrow">Receita faturada</span><b>${rs(rec)}</b></div>
+      <div><span class="eyebrow">Custo te\u00f3rico</span><b>${rs(cus)}</b></div>
+      <div><span class="eyebrow">Margem de contribui\u00e7\u00e3o</span><b${mtCor(mg)}>${rs(mg)}</b></div>
+      <div><span class="eyebrow">Margem</span><b>${mtPill(mg, rec)}</b></div>
+    </div>
+    <div class="grade g2" style="margin-top:16px">
+      <div>
+        <div class="eyebrow">O que foi faturado</div>
+        <div class="rolagem-x">${tRec.length
+          ? tabela(["Conta de receita","Valor","% da receita"], tRec,
+              ["Receita total", rsC(rec), "100,0%"])
+          : vazio("Sem receita neste recorte.")}</div>
+      </div>
+      <div>
+        <div class="eyebrow">Qual foi o custo te\u00f3rico</div>
+        <div class="rolagem-x">${tCus.length
+          ? tabela(["Conta de custo","Valor","% do custo"], tCus,
+              ["Custo te\u00f3rico total", rsC(cus), "100,0%"])
+          : vazio("Sem custo te\u00f3rico neste recorte.")}</div>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:14px">
+      ${maqs.length ? `Equipamento: <b>${esc(maqs.join(", "))}</b>. ` : ""}
+      ${mods.length ? `Modalidade: <b>${esc(mods.join(", "))}</b>. ` : ""}
+      As contas dos dois lados n\u00e3o se correspondem uma a uma: a maior parte do custo \u00e9 coberta
+      pelo pre\u00e7o da produ\u00e7\u00e3o, n\u00e3o por uma cobran\u00e7a de mesmo nome.</p>`;
+  box.querySelector("[data-mtfecha]").onclick = () => { MT_SEL = null; mtFicha(); };
 }
 
 const PAGINAS = {visao:pgVisao, diaria:pgDiaria, capacidade:pgCapacidade, receitas:pgReceitas,
