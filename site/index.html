@@ -1575,27 +1575,7 @@ body.escolhendo{overflow:hidden}
       <div id="mt-vazio" hidden></div>
 
       <div id="mt-corpo">
-        <p class="aviso-meta" id="mt-nota" hidden></p>
-
         <div class="grade g4" id="mt-kpis"></div>
-
-        <div class="painel" style="margin-bottom:14px">
-          <h2>Receita por conta e custo por conta</h2>
-          <p>De um lado tudo o que foi faturado; do outro, todo o custo previsto. As contas dos dois lados
-             não se correspondem uma a uma, então aqui não há margem por linha — são dois retratos.</p>
-          <div class="grade g2">
-            <div><div class="eyebrow">O que geramos de receita</div><div class="rolagem-x" id="mt-prod-rec"></div></div>
-            <div><div class="eyebrow">Quais foram os custos</div><div class="rolagem-x" id="mt-prod-cus"></div></div>
-          </div>
-          <p id="mt-prod-mg" style="margin-top:12px; font-size:12.5px; color:var(--ink-2)"></p>
-        </div>
-
-        <div class="painel" style="margin-bottom:14px">
-          <h2>As três contas que dá para comparar lado a lado</h2>
-          <p>Transporte do equipamento e deslocamento da equipe são cobrados do cliente à parte, com custo
-             de mesma natureza. Só nestas três a subtração significa alguma coisa.</p>
-          <div class="rolagem-x" id="mt-casa"></div>
-        </div>
 
         <section class="painel" id="mt-ficha" style="margin-bottom:14px" hidden></section>
 
@@ -1612,12 +1592,6 @@ body.escolhendo{overflow:hidden}
           <p>Troque o corte nos botões ao lado do título. Clique numa linha para abrir a ficha com a
              receita e o custo conta a conta. Margem negativa aparece em destaque.</p>
           <div class="rolagem-x rolagem-y" id="mt-tab"></div>
-        </div>
-
-        <div class="painel" style="margin-bottom:14px">
-          <h2>Obras que não cobrem o próprio custo</h2>
-          <p>Só as obras com margem de contribuição negativa no recorte atual.</p>
-          <div class="rolagem-x" id="mt-ruins"></div>
         </div>
 
         <div class="painel">
@@ -4932,12 +4906,6 @@ const cCus = r => (r[CTE]||0) + (r[CTPM]||0) + (r[CTPD]||0) + (r[CPED]||0) + (r[
 /* pacote gravado antes das colunas de custo existirem: a tela avisa em vez de mostrar 100% */
 const TEM_CUSTO = LIN.some(r => cCus(r) > 0);
 
-/* as três contas em que a cobrança e o custo são a mesma coisa */
-const MT_CASA = [
-  {nome:"Transporte de equipamento", rec: r => r[TR], cus: r => (r[CTE]||0) + (r[CPED]||0)},
-  {nome:"Mobilização de equipe",     rec: r => r[MB], cus: r => (r[CTPM]||0)},
-  {nome:"Desmobilização de equipe",  rec: r => r[DB], cus: r => (r[CTPD]||0)},
-];
 /* TODA a receita, conta por conta. A soma destas 13 linhas é a Receita Total:
    conferido linha a linha na planilha, diferença zero. */
 const MT_REC = [
@@ -5008,16 +4976,8 @@ function pgMargem(){
   el("mt-vazio").hidden = true;
   el("mt-corpo").hidden = false;
 
-  const antigas = LINF.filter(r => r[D] < MT_DE && r[RT]).length;
   const rows = LINF.filter(r => r[D] >= MT_DE && (r[RT] || cCus(r)));
   const rec = soma(rows, vRS), cus = soma(rows, cCus), mg = rec - cus;
-
-  el("mt-nota").innerHTML = antigas
-    ? `Esta tela mostra de <b>janeiro de 2026</b> em diante. `
-      + `${nf(antigas)} lançamento(s) anteriores a 2026 ficaram de fora, porque o custo teórico `
-      + `usa o preço atual do Valor padrão e compará-lo com receita antiga distorce a margem.`
-    : "";
-  el("mt-nota").hidden = !antigas;
 
   /* ----- cartões ----- */
   el("mt-kpis").innerHTML =
@@ -5026,39 +4986,6 @@ function pgMargem(){
     + kpi("Custo teórico", rs(cus), mtP(cus, rec) + " da receita")
     + kpi("Margem de contribuição", mtRSK(mg), "receita menos custo direto de obra")
     + kpi("Margem", mtPC(mg, rec), "sem imposto, depreciação e custo fixo");
-
-  /* ----- contas que casam ----- */
-  const casa = MT_CASA.map(c => {
-    const a = soma(rows, c.rec), b = soma(rows, c.cus);
-    return [c.nome, rsC(a), rsC(b), mtRS(a - b), mtPC(a - b, a)];
-  });
-  const cr = soma(rows, r => MT_CASA.reduce((a,c) => a + c.rec(r), 0));
-  const cc = soma(rows, r => MT_CASA.reduce((a,c) => a + c.cus(r), 0));
-  el("mt-casa").innerHTML = tabela(
-    ["Conta","Cobrado","Custo teórico","Margem","Margem %"],
-    casa,
-    ["Subtotal", rsC(cr), rsC(cc), mtRS(cr - cc), mtPC(cr - cc, cr)],
-    {cru0:true});
-
-  /* ----- receita por conta e custo por conta, cada um inteiro, lado a lado -----
-     As contas não se correspondem uma a uma: alimentação, estadia e diesel são
-     custo que o preço da produção já cobre, e não cobrança à parte. Por isso
-     nenhuma margem por linha aqui: são dois retratos, não uma subtração. */
-  const pr = MT_REC.map(t => [t.nome, soma(rows, t.f)]).filter(x => x[1]).sort((a,b) => b[1] - a[1]);
-  const pc = MT_CUS.map(t => [t.nome, soma(rows, t.f)]).filter(x => x[1]).sort((a,b) => b[1] - a[1]);
-  const prT = pr.reduce((a,x) => a + x[1], 0), pcT = pc.reduce((a,x) => a + x[1], 0);
-  el("mt-prod-rec").innerHTML = tabela(["Conta de receita","Valor","% da receita"],
-    pr.map(x => [x[0], rsC(x[1]), mtP(x[1], prT)]),
-    pr.length ? ["Receita total", rsC(prT), "100,0%"] : null);
-  el("mt-prod-cus").innerHTML = tabela(["Conta de custo","Valor","% do custo"],
-    pc.map(x => [x[0], rsC(x[1]), mtP(x[1], pcT)]),
-    pc.length ? ["Custo teórico total", rsC(pcT), "100,0%"] : null);
-  el("mt-prod-mg").innerHTML = prT
-    ? `Receita <b>${rsC(prT)}</b> menos custo teórico <b>${rsC(pcT)}</b> = margem de contribuição `
-      + `<b${mtCor(prT - pcT)}>${rsC(prT - pcT)}</b>, ou <b${mtCor(prT - pcT)}>${mtP(prT - pcT, prT)}</b> da receita. `
-      + `O custo do lado direito é o custo inteiro: a maior parte dele é coberta pelo preço da produção, `
-      + `não por uma cobrança de mesmo nome. Só três contas têm os dois lados comparáveis — é o quadro abaixo.`
-    : "";
 
   /* ----- corte escolhido ----- */
   const dm = MT_DIMS[mtDim];
@@ -5095,16 +5022,6 @@ function pgMargem(){
     });
   }
   mtFicha();
-
-  /* ----- quem não cobre o próprio custo ----- */
-  const ruins = agrupa(rows, r => obraBase(nomeObra(r[OB])), {rec: vRS, cus: cCus})
-                .filter(g => g.rec - g.cus < 0).sort((a,b) => (a.rec - a.cus) - (b.rec - b.cus));
-  el("mt-ruins").innerHTML = ruins.length
-    ? tabela(["Nº da obra","Receita","Custo teórico","Prejuízo","Margem %"],
-        ruins.map(g => [g.k, rsC(g.rec), rsC(g.cus), mtRS(g.rec - g.cus), mtPC(g.rec - g.cus, g.rec)]),
-        ["Total", rsC(ruins.reduce((a,g) => a + g.rec, 0)), rsC(ruins.reduce((a,g) => a + g.cus, 0)),
-         mtRS(ruins.reduce((a,g) => a + g.rec - g.cus, 0)), ""], {cru0:true})
-    : vazio("Nenhuma obra do recorte ficou com margem negativa.");
 
   /* ----- evolução mensal ----- */
   const ms = agrupa(rows, r => r[D].slice(0,7), {rec: vRS, cus: cCus}).sort((a,b) => a.k.localeCompare(b.k));
@@ -5193,6 +5110,8 @@ function mtFicha(){
       As contas dos dois lados n\u00e3o se correspondem uma a uma: a maior parte do custo \u00e9 coberta
       pelo pre\u00e7o da produ\u00e7\u00e3o, n\u00e3o por uma cobran\u00e7a de mesmo nome.</p>`;
   box.querySelector("[data-mtfecha]").onclick = () => { MT_SEL = null; mtFicha(); };
+  /* a ficha abre acima da tabela: a tela sobe até ela para você não ter de procurar */
+  box.scrollIntoView({behavior: "smooth", block: "start"});
 }
 
 const PAGINAS = {visao:pgVisao, diaria:pgDiaria, capacidade:pgCapacidade, receitas:pgReceitas,
@@ -7958,6 +7877,8 @@ function ficha(){
        passagens, carro, mobilização e munck — não vêm na planilha; quando o sistema passar a exportá-los,
        eles entram nesta ficha.</p>`;
   box.querySelector("[data-pmfecha]").onclick = () => { SEL = null; ficha(); };
+  /* a ficha abre acima da lista: a tela sobe até ela */
+  box.scrollIntoView({behavior: "smooth", block: "start"});
 }
 
 PAGINAS.premargem = pgPreMargem;
