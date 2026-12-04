@@ -541,6 +541,16 @@ select.sel{
 .dica i{font-style:normal; color:var(--ink-2)}
 .graf .faixa{cursor:crosshair}
 /* cabeçalho que ordena: uma seta aparece na coluna em uso */
+/* pré-margem: pastilha da margem, linha clicável e retrato */
+.pm-pill{display:inline-block; padding:2px 9px; border-radius:999px; font-weight:700; font-size:11.5px}
+.pm-loc{display:block; color:var(--ink-3); font-size:11px; margin-top:2px}
+#pm-tab table tbody tr{cursor:pointer}
+#pm-tab table tbody tr:hover{background:var(--surface-2)}
+#pm-tab table tbody tr.pm-aberta{background:var(--surface-2)}
+.pm-retrato{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-top:4px}
+.pm-retrato > div{background:var(--surface-2); border-radius:10px; padding:11px 13px}
+.pm-retrato b{display:block; font-size:19px; font-weight:700; margin-top:3px}
+@media (max-width:900px){.pm-retrato{grid-template-columns:repeat(2, minmax(0,1fr))}}
 th.ord-ok{cursor:pointer; user-select:none}
 th.ord-ok:hover{color:var(--ink)}
 th .ord-seta{display:inline-block; margin-left:5px; font-size:9px; opacity:.28; vertical-align:middle}
@@ -1192,6 +1202,7 @@ body.escolhendo{overflow:hidden}
       <button class="nav" type="button" data-pg="fin-comp"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h4V10H3v10Zm7 0h4V4h-4v16Zm7 0h4v-7h-4v7Z"/></svg><span>Comparativos</span></button>
       <button class="nav" type="button" data-pg="fin-meta"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M21 7h-5m5 0v5"/></svg><span>Meta acumulada</span></button>
       <div class="navgrupo">Margem de obra</div>
+      <button class="nav" type="button" data-pg="premargem"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 14l4-4 3 3 5-6"/><circle cx="7" cy="14" r="1.6"/></svg><span>Pré-margem</span></button>
       <button class="nav" type="button" data-pg="margem-teorica"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16l3.5-4 3 2.5L20 8"/></svg><span>Margem teórica</span></button>
       <button class="nav" type="button" data-pg="margem-real"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9h9Z"/></svg><span>Margem real</span><span class="cad aviso" title="Em construção">&#9888;&#65039;</span></button>
       <button class="nav" type="button" data-pg="margem-comp"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v16M15 4v16M4 9h16M4 15h16"/></svg><span>Comparativo teórico e real</span><span class="cad aviso" title="Em construção">&#9888;&#65039;</span></button>
@@ -1534,6 +1545,22 @@ body.escolhendo{overflow:hidden}
 
 
   <!-- ======================= MARGEM TEÓRICA ======================= -->
+  <section class="pagina" id="pg-premargem">
+    <div class="wrap">
+      <div class="cab"><div>
+        <h1>Pré-margem</h1>
+        <p>Simulações feitas no sistema comercial antes de a obra começar. Clique numa linha para ver o retrato daquela simulação.</p>
+      </div></div>
+      <div class="grade g4" id="pm-kpis"></div>
+      <section class="painel" id="pm-ficha" hidden></section>
+      <div class="painel">
+        <h2>Simulações</h2>
+        <p>Clique no cabeçalho para ordenar por qualquer coluna. A margem é a de contribuição: receita menos custo e impostos da obra.</p>
+        <div class="rolagem-y" id="pm-tab" style="max-height:620px"></div>
+      </div>
+    </div>
+  </section>
+
   <section class="pagina" id="pg-margem-teorica">
     <div class="wrap">
       <div class="cab">
@@ -7686,6 +7713,314 @@ if(aberta){
 
 </script>
 
+<script type="text/plain" id="js-pm">
+/* ============================================================
+   PRÉ-MARGEM — simulações de obra feitas no sistema comercial.
+
+   Lê a planilha «Pré Margem» exportada de lá e grava na tabela própria
+   premargem, pela função importar_premargem. Não toca em nada do que já
+   existe: nem produção, nem gratificação, nem comercial.
+
+   O que a exportação traz é o RESUMO de cada simulação — uma linha por
+   obra, com receita, margem de contribuição e margem. Os itens do
+   cálculo (diárias, gratificação, hospedagem, passagens, carro,
+   mobilização e munck) NÃO vêm no arquivo: por isso a ficha mostra o
+   retrato do previsto e não a lista item a item.
+   ============================================================ */
+(() => {
+const {el, nf, PAGINAS} = window.PAINEL;
+const G = window.GRAF;
+const {kpi, tabela, esc, vazio, rs, pct1} = G;
+
+/* posições de cada coluna no pacote */
+const NOME = 0, LOC = 1, VER = 2, DTA = 3, REC = 4, MC = 5, MG = 6, MCR = 7, MGR = 8;
+
+const rs2  = v => "R$ " + nf(v, 2);
+const brPM = d => (d && d.length === 10) ? d.slice(8,10) + "/" + d.slice(5,7) + "/" + d.slice(0,4) : "—";
+/* a pastilha da margem segue a mesma leitura do sistema: verde confortável,
+   amarelo apertado, vermelho no prejuízo de contribuição */
+const FAIXAS = [[50, "#1baf7a"], [30, "#eda100"], [-1e9, "#c0392b"]];
+const pill = p => {
+  const c = FAIXAS.find(x => p >= x[0])[1];
+  return `<span class="pm-pill" style="color:${c}; background:${c}22">${nf(p, 1)}%</span>`;
+};
+const pillDif = d => {
+  const c = d >= 0 ? "#1baf7a" : "#c0392b";
+  return `<span class="pm-pill" style="color:${c}; background:${c}22">${d >= 0 ? "+" : ""}${nf(d, 1)} p.p.</span>`;
+};
+
+let SEL = null;                 /* índice da simulação aberta */
+
+/* ---------- a tela ---------- */
+function pgPreMargem(){
+  const pac = window.PM || null;
+  const L = (pac && pac.linhas) || [];
+  if(!L.length){
+    el("pm-kpis").innerHTML = "";
+    el("pm-ficha").hidden = true;
+    el("pm-tab").innerHTML = vazio(pac
+      ? "O pacote da pré-margem está no servidor, mas sem nenhuma simulação."
+      : "Nenhuma simulação no servidor ainda. Suba a planilha «Pré Margem» em Atualização de dados.");
+    return;
+  }
+  const rec = L.reduce((a, r) => a + r[REC], 0);
+  const mc  = L.reduce((a, r) => a + r[MC], 0);
+  const ult = L.reduce((a, r) => r[DTA] > a ? r[DTA] : a, "");
+  const locais = new Set(L.map(r => r[LOC])).size;
+
+  el("pm-kpis").innerHTML =
+      kpi("Simulações", nf(L.length), `${nf(locais)} locais · última atualizada em ${brPM(ult)}`)
+    + kpi("Receita prevista", rs(rec), "soma de todas as simulações")
+    + kpi("Margem de contribuição", rs(mc), `custo e impostos previstos: ${rs(rec - mc)}`)
+    + kpi("Margem média", pct1(rec ? mc / rec : 0), "margem de contribuição ÷ receita");
+
+  el("pm-tab").innerHTML = tabela(
+    ["Simulação", "Versões", "Atualizada", "Receita", "Margem de contribuição", "Margem", "MC real", "Margem real"],
+    L.map((r, i) =>
+      [`<span data-pm="${i}"></span><b>${esc(r[NOME])}</b><span class="pm-loc">${esc(r[LOC])}</span>`,
+       nf(r[VER]), brPM(r[DTA]), rs2(r[REC]), rs2(r[MC]),
+       r[REC] ? pill(r[MG]) : "\u2014",   /* sem receita não há margem a mostrar */
+       (r[MCR] === null || r[MCR] === undefined) ? "—" : rs2(r[MCR]),
+       (r[MGR] === null || r[MGR] === undefined) ? "—" : pill(r[MGR])]),
+    [`Total — ${nf(L.length)} simulações`, "", "", rs2(rec), rs2(mc),
+     pill(rec ? mc / rec * 100 : 0), "", ""],
+    {cru0: true});
+
+  const cx = el("pm-tab");
+  if(!cx.dataset.ligado){
+    cx.dataset.ligado = "1";
+    cx.addEventListener("click", ev => {
+      const tr = ev.target.closest("tr");
+      const marca = tr && tr.querySelector("[data-pm]");
+      if(!marca) return;
+      const i = +marca.dataset.pm;
+      SEL = (SEL === i) ? null : i;
+      ficha();
+    });
+  }
+  ficha();
+}
+
+/* ---------- a ficha de uma simulação ---------- */
+function ficha(){
+  const L = (window.PM && window.PM.linhas) || [];
+  const box = el("pm-ficha");
+  document.querySelectorAll("#pm-tab tr.pm-aberta").forEach(tr => tr.classList.remove("pm-aberta"));
+  if(SEL === null || !L[SEL]){ box.hidden = true; box.innerHTML = ""; return; }
+
+  const r = L[SEL];
+  const marca = el("pm-tab").querySelector(`[data-pm="${SEL}"]`);
+  if(marca && marca.closest("tr")) marca.closest("tr").classList.add("pm-aberta");
+
+  const custoImp = r[REC] - r[MC];
+  const temReal = r[MCR] !== null && r[MCR] !== undefined;
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="painel-cab">
+      <div>
+        <h2>${esc(r[NOME])}</h2>
+        <p class="hint">${esc(r[LOC])} · ${nf(r[VER])} ${r[VER] === 1 ? "versão" : "versões"}
+           · atualizada em ${brPM(r[DTA])}</p>
+      </div>
+      <button class="btn limpar" type="button" data-pmfecha>fechar</button>
+    </div>
+    <span class="eyebrow">Retrato do previsto</span>
+    <div class="pm-retrato">
+      <div><span class="eyebrow">Receita</span><b>${rs2(r[REC])}</b></div>
+      <div><span class="eyebrow">Custo + impostos</span><b>${rs2(custoImp)}</b></div>
+      <div><span class="eyebrow">Margem de contribuição</span><b>${rs2(r[MC])}</b></div>
+      <div><span class="eyebrow">Margem</span><b>${r[REC] ? pill(r[MG]) : "\u2014"}</b></div>
+    </div>
+    ${temReal ? `
+    <span class="eyebrow" style="display:block; margin-top:18px">Retrato do realizado</span>
+    <div class="pm-retrato">
+      <div><span class="eyebrow">Margem de contribuição real</span><b>${rs2(r[MCR])}</b></div>
+      <div><span class="eyebrow">Margem real</span><b>${(r[MGR] === null || r[MGR] === undefined) ? "—" : pill(r[MGR])}</b></div>
+      <div><span class="eyebrow">Diferença em reais</span><b>${rs2(r[MCR] - r[MC])}</b></div>
+      <div><span class="eyebrow">Diferença de margem</span><b>${
+        (r[MGR] === null || r[MGR] === undefined) ? "—" : pillDif(r[MGR] - r[MG])}</b></div>
+    </div>`
+    : `<p class="hint" style="margin-top:14px">Esta simulação ainda não tem valores realizados
+         lançados no sistema comercial.</p>`}
+    <p class="hint" style="margin-top:16px">A exportação traz custo e impostos somados num número só,
+       por isso os dois aparecem juntos aqui. Os itens do cálculo — diárias, gratificação, hospedagem,
+       passagens, carro, mobilização e munck — não vêm na planilha; quando o sistema passar a exportá-los,
+       eles entram nesta ficha.</p>`;
+  box.querySelector("[data-pmfecha]").onclick = () => { SEL = null; ficha(); };
+}
+
+PAGINAS.premargem = pgPreMargem;
+
+/* ============================================================
+   IMPORTAÇÃO — pendura-se no que já existe, sem substituir
+   ============================================================ */
+const q = n => String(n).padStart(2, "0");
+const nu = v => {
+  if(typeof v === "number") return v;
+  if(v === null || v === undefined || v === "") return 0;
+  const t = String(v).trim();
+  return (t.includes(",") ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t)) || 0;
+};
+const isoData = v => {
+  if(v instanceof Date) return `${v.getFullYear()}-${q(v.getMonth()+1)}-${q(v.getDate())}`;
+  const t = String(v === null || v === undefined ? "" : v).trim();
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if(m) return `${m[3]}-${q(m[2])}-${q(m[1])}`;
+  if(/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+  return "";
+};
+const vazioC = x => x === null || x === undefined || String(x).trim() === "";
+
+/* o cabeçalho mudou de nome uma vez (era «Lucro previsto», virou «Margem de
+   Contribuição»): o leitor aceita os dois para não quebrar com arquivo antigo */
+function montaPM(wb, nomeArq){
+  const alvo = wb.SheetNames.find(n => /pr[eé]\s*margem/i.test(n)) || wb.SheetNames[0];
+  const ws = wb.Sheets[alvo];
+  if(!ws) throw new Error("não achei a aba «Pré Margem»");
+  const cruas = XLSX.utils.sheet_to_json(ws, {defval: null});
+  if(!cruas.length) throw new Error(`a aba «${alvo}» está vazia`);
+  const linhas0 = cruas.map(o => { const n = {}; for(const k in o) n[String(k).trim()] = o[k]; return n; });
+  const h = Object.keys(linhas0[0]);
+  const acha = lista => lista.find(c => h.includes(c));
+  const cMC  = acha(["Margem de Contribuição", "Margem de contribuição", "Lucro previsto"]);
+  const cMCR = acha(["Margem de Contribuição real", "Margem de contribuição real", "Lucro real"]);
+  const cMGR = acha(["Margem real"]);
+  const falta = ["Simulação", "Local", "Versões", "Atualizada em", "Receita", "Margem"]
+                  .filter(c => !h.includes(c));
+  if(!cMC) falta.push("Margem de Contribuição");
+  if(falta.length) throw new Error(`faltam colunas na aba «${alvo}»: ${falta.join(", ")}`);
+
+  const linhas = [];
+  linhas0.forEach(o => {
+    const nome = String(o["Simulação"] === null || o["Simulação"] === undefined ? "" : o["Simulação"]).trim();
+    if(!nome) return;
+    linhas.push([nome,
+                 String(o["Local"] === null || o["Local"] === undefined ? "" : o["Local"]).trim(),
+                 nu(o["Versões"]), isoData(o["Atualizada em"]),
+                 nu(o["Receita"]), nu(o[cMC]), nu(o["Margem"]),
+                 (cMCR && !vazioC(o[cMCR])) ? nu(o[cMCR]) : null,
+                 (cMGR && !vazioC(o[cMGR])) ? nu(o[cMGR]) : null]);
+  });
+  if(!linhas.length) throw new Error("nenhuma linha tinha a coluna Simulação preenchida");
+  return {arquivo: nomeArq, aba: alvo, linhas};
+}
+
+let CARGA = null;               /* {arquivo, pacote} ou {arquivo, erro} */
+
+function monta(){
+  const pag = el("pg-dados");
+  if(!pag || el("pm-bloco")) return;
+  const ref = el("com-bloco");
+  const pub = pag.querySelector(".publicar");
+  if(!ref && !pub) return;
+  const caixa = document.createElement("div");
+  caixa.id = "pm-bloco";
+  caixa.innerHTML = `
+    <h2 class="bloco-t">Pré-margem</h2>
+    <p class="bloco-p">Simulações exportadas do sistema comercial. Base própria, separada
+       da produção e do comercial.</p>
+    <div class="painel arq" id="pm-arq">
+      <h2>Pré-margem — Pré Margem (simulações)</h2>
+      <p>Uma linha por simulação: receita, margem de contribuição e margem prevista.</p>
+      <div class="arq-acoes">
+        <button class="btn" type="button" data-pmsobe="1">Escolher arquivo</button>
+        <input type="file" accept=".xlsx,.xlsm" hidden data-pmarq="1">
+      </div>
+      <div class="arq-estado" data-pmestado="1">
+        <span class="arq-vazio">Nenhum arquivo enviado — o painel segue com a pré-margem atual.</span>
+      </div>
+    </div>`;
+  if(ref) ref.parentNode.insertBefore(caixa, ref.nextSibling);
+  else pub.parentNode.insertBefore(caixa, pub);
+  caixa.querySelector("[data-pmsobe]").onclick = () => caixa.querySelector("[data-pmarq]").click();
+  caixa.querySelector("[data-pmarq]").onchange = ev => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if(f) leArquivo(f);
+  };
+  pinta();
+}
+
+function pinta(){
+  const alvo = document.querySelector("[data-pmestado]");
+  if(!alvo) return;
+  if(!CARGA){
+    alvo.innerHTML = `<span class="arq-vazio">Nenhum arquivo enviado — o painel segue com a pré-margem atual.</span>`;
+    return;
+  }
+  if(CARGA.erro){
+    alvo.innerHTML = `<span class="arq-erro">&#10005; ${esc(CARGA.arquivo)}</span>`
+      + `<span class="arq-msg">${esc(CARGA.erro)}</span>`
+      + `<button class="btn limpar" type="button" data-pmlimpa>remover este envio</button>`;
+  }else{
+    const p = CARGA.pacote;
+    const rec = p.linhas.reduce((a, r) => a + r[REC], 0);
+    alvo.innerHTML = `<span class="arq-ok">&#10003; ${esc(CARGA.arquivo)}</span>`
+      + `<span class="arq-msg">${nf(p.linhas.length)} simulações · ${rs(rec)} de receita prevista</span>`
+      + `<button class="btn limpar" type="button" data-pmlimpa>remover este envio</button>`;
+  }
+  const b = alvo.querySelector("[data-pmlimpa]");
+  if(b) b.onclick = () => { CARGA = null; pinta(); if(window.DADOS_RECALC) window.DADOS_RECALC(); };
+}
+
+async function leArquivo(arquivo){
+  try{
+    const wb = XLSX.read(await arquivo.arrayBuffer(), {cellDates: true});
+    CARGA = {arquivo: arquivo.name, pacote: montaPM(wb, arquivo.name)};
+  }catch(e){
+    CARGA = {arquivo: arquivo.name, erro: e.message};
+  }
+  pinta();
+  if(window.DADOS_RECALC) window.DADOS_RECALC();
+}
+
+const ANTES = window.DADOS_EXTRA || {};
+const meuErro = () => (CARGA && CARGA.erro) ? 1 : 0;
+const meuPend = () => !!(CARGA && !CARGA.erro);
+
+window.DADOS_EXTRA = {
+  erros:    () => (ANTES.erros ? ANTES.erros() : 0) + meuErro(),
+  pendente: () => (ANTES.pendente ? ANTES.pendente() : false) || meuPend(),
+  resumo(){
+    const antes = ANTES.resumo ? ANTES.resumo() : [];
+    if(!meuPend()) return antes;
+    const p = CARGA.pacote;
+    const rec = p.linhas.reduce((a, r) => a + r[REC], 0);
+    const mc  = p.linhas.reduce((a, r) => a + r[MC], 0);
+    return [...antes,
+      `Pré-margem: ${nf(p.linhas.length)} simulações · ${rs(rec)} de receita`
+      + ` · margem média ${pct1(rec ? mc / rec : 0)}`];
+  },
+  async salvar(){
+    const partes = [];
+    if(ANTES.salvar && ANTES.pendente && ANTES.pendente()) partes.push(await ANTES.salvar());
+    if(meuPend()){
+      const p = CARGA.pacote;
+      const {data, error} = await window.SB.rpc("importar_premargem", {
+        p_pm: p,
+        p_resumo: {simulacoes: p.linhas.length, arquivo: CARGA.arquivo},
+      });
+      if(error) throw new Error("pré-margem: " + error.message);
+      partes.push(data && data.situacao === "sem_alteracao"
+        ? "Pré-margem: o que você enviou é igual ao que já está no servidor."
+        : `Pré-margem gravada (${nf(p.linhas.length)} simulações).`);
+    }
+    return partes.join("<br>");
+  },
+};
+
+const antesPg = window.PAINEL.PAGINAS.dados;
+window.PAINEL.PAGINAS.dados = function(){
+  if(antesPg) antesPg.apply(this, arguments);
+  monta();
+};
+const ativa = document.querySelector(".pagina.ativa");
+if(ativa && ativa.id === "pg-dados") monta();
+if(ativa && ativa.id === "pg-premargem") pgPreMargem();
+})();
+
+</script>
+
 <script type="text/plain" id="js-fin">
 /* ============================================================
    FINANCEIRO — medições, faturamento e recebimentos.
@@ -9250,6 +9585,7 @@ async function carregarTudo(){
   window.MED = e3 ? [] : med;
   window.MED_FALTA = falta || null;
   window.COM = await lerComercial();
+  window.PM  = await lerPreMargem();
   window.FOTOS_DB = await lerFotos();
   window.PERFIL = perfil;
   window.ATUALIZADO = porNome.prod && porNome.prod.atualizado_em;
@@ -9259,6 +9595,17 @@ async function carregarTudo(){
 /* ---------- comercial ----------
    Tabela própria, que pode nem existir no banco de quem ainda não rodou o
    SQL: nesse caso o painel abre igual e as telas do comercial avisam. */
+/* ---------- pré-margem ----------
+   Tabela própria, que pode nem existir no banco de quem ainda não rodou o
+   SQL: nesse caso o painel abre igual e a tela avisa. */
+async function lerPreMargem(){
+  try{
+    const {data, error} = await sb.from("premargem").select("dados").eq("conjunto", "pm");
+    if(error) return null;
+    return (data && data[0] && data[0].dados) || null;
+  }catch(e){ return null; }
+}
+
 async function lerComercial(){
   try{
     const {data, error} = await sb.from("comercial").select("dados").eq("conjunto", "com");
@@ -9332,6 +9679,7 @@ function ligarPainel(papel){
   rodar("js-fin");        // telas do financeiro
   rodar("js-comdados");   // importação do comercial (pendura-se no js-med)
   rodar("js-com");        // telas do comercial
+  rodar("js-pm");         // pré-margem (tela e importação)
   rodar("js-fotos");      // fotos da equipe (só admin)
   /* com a base vazia, quem avisa agora é a tela de aplicações */
 }
