@@ -3566,7 +3566,9 @@ const D=0, MQ=1, OB=2, CL=3, CI=4, MD=5, PU=6, CS=7, PS=8, CR=9,
       /* custo teórico, pronto da planilha — mesma ordem de COLS_CUSTO no js-dados */
       CTE=24, CTPM=25, CTPD=26, CPED=27, CDIE=28, CGRA=29,
       CEST=30, CMAN=31, CVEI=32, CALI=33, CMO=34,
-      IRRF=35, IPIS=36, ICOF=37, ICSLL=38, IISS=39;
+      IRRF=35, IPIS=36, ICOF=37, ICSLL=38, IISS=39,
+      /* locação contratada para a obra, e a descrição do que foi */
+      CLOC=40, DLOC=41;
 
 const P = PROD;
 const LIN = P.linhas;
@@ -4910,7 +4912,8 @@ function pgAnual(){
 const MT_DE = "2026-01-01";   /* antes disso o custo usa preço atual: fica de fora */
 
 const cCus = r => (r[CTE]||0) + (r[CTPM]||0) + (r[CTPD]||0) + (r[CPED]||0) + (r[CDIE]||0)
-                + (r[CGRA]||0) + (r[CEST]||0) + (r[CMAN]||0) + (r[CVEI]||0) + (r[CALI]||0) + (r[CMO]||0);
+                + (r[CGRA]||0) + (r[CEST]||0) + (r[CMAN]||0) + (r[CVEI]||0) + (r[CALI]||0) + (r[CMO]||0)
+                + (r[CLOC]||0);
 /* imposto sobre a receita, calculado na própria planilha: IRRF 1,50 + PIS 0,65
    + COFINS 3,00 + CSLL 1,00 + ISS 2,50 = 8,65% do faturado. Entra na margem,
    igual à pré-margem — as duas telas passam a falar a mesma língua. */
@@ -4955,6 +4958,7 @@ const MT_CUS = [
   {nome:"Transporte de equipe (desmobilização)",f: r => r[CTPD]||0},
   {nome:"Diesel",                            f: r => r[CDIE]||0},
   {nome:"Pedágio",                           f: r => r[CPED]||0},
+  {nome:"Locações da obra",                  f: r => r[CLOC]||0},
 ];
 
 const MT_DIMS = {
@@ -5097,6 +5101,19 @@ function mtFicha(){
   const tImp = MT_IMP.map(c => [c.nome, soma(linhas, c.f)])
     .filter(x => Math.abs(x[1]) > 0.004).sort((a,b) => b[1] - a[1])
     .map(x => [x[0], rsC(x[1]), mtP(x[1], rec)]);
+  /* locações da obra: a descrição explica o que foi contratado, e uma obra pode
+     ter várias. Por isso aparece aqui, agrupada por descrição, e não como coluna
+     na tabela de obras. Linhas iguais somam; sem descrição vira «(sem descrição)». */
+  const cLoc = soma(linhas, r => r[CLOC]||0);
+  const mLoc = new Map();
+  for(const r of linhas){
+    const v = r[CLOC]||0;
+    if(Math.abs(v) <= 0.004) continue;
+    const d = String(r[DLOC] || "").trim() || "(sem descrição)";
+    mLoc.set(d, (mLoc.get(d) || 0) + v);
+  }
+  const tLoc = [...mLoc.entries()].sort((a,b) => b[1] - a[1])
+    .map(x => [x[0], rsC(x[1]), mtP(x[1], cus)]);
 
   box.hidden = false;
   box.innerHTML = `
@@ -5133,6 +5150,10 @@ function mtFicha(){
           : vazio("Sem custo te\u00f3rico neste recorte.")}</div>
       </div>
     </div>
+    ${tLoc.length ? `
+    <div class="eyebrow" style="margin-top:16px">Locações desta obra</div>
+    <div class="rolagem-x">${tabela(["O que foi locado","Valor","% do custo"], tLoc,
+      ["Total de locações", rsC(cLoc), mtP(cLoc, cus)])}</div>` : ""}
     ${tImp.length ? `
     <div class="eyebrow" style="margin-top:16px">Imposto sobre a receita</div>
     <div class="rolagem-x">${tabela(["Imposto","Valor","% da receita"], tImp,
@@ -5598,6 +5619,23 @@ const COLS_IMP = [
   "Imposto CSLL (R$)",
   "Imposto ISS (R$)"];
 
+/* locação contratada para a obra (andaime, container, bomba…) e a descrição do
+   que foi. Entram DEPOIS das de imposto, nas posições 40 e 41 do pacote: têm de
+   casar com CLOC e DLOC do js-app. Não reordene.
+   Ficam fora da conferência de propósito, igual às de imposto: um consolidado
+   gerado antes delas continua sendo aceito, com locação zero. */
+const COL_LOC  = "Custo locações da obra (R$)";
+const COL_LOCD = "Descrição locações";
+/* o cabeçalho destas duas é recente. Se vier com acento, caixa ou espaço
+   diferente do esperado, acha pelo desenho em vez de devolver zero calado. */
+const achaCab = (r, exato, padrao) => {
+  if(!r) return null;
+  const ks = Object.keys(r);
+  const ex = exato.normalize("NFC");
+  return ks.find(k => k.normalize("NFC") === ex)
+      || ks.find(k => padrao.test(k.normalize("NFC"))) || null;
+};
+
 const COLS_CONS = ["Data", "Máquina", "Nº Obra", "Nome Obra", "Endereço", "Modalidade",
   "Produção (un.)", "Capacidade Produtiva (Seq)", "Produção (Seq)", "Capacidade Produtiva (R$)",
   "Produção (R$)", "Produção + Diária", "Transporte (R$)", "Mob. Equipe (R$)",
@@ -5661,6 +5699,8 @@ function montaProd(consBr, orcRsBr, orcSqBr){
   let linhas;
   if(consBr){
     linhas = [];
+    const kLoc  = achaCab(consBr[0], COL_LOC,  /loca.*obra.*\(r\$\)/i);
+    const kLocD = achaCab(consBr[0], COL_LOCD, /descri.*loca/i);
     for(const r of consBr){
       const dia = iso(r["Data"]);
       if(!dia) continue;
@@ -5671,7 +5711,7 @@ function montaProd(consBr, orcRsBr, orcSqBr){
          lançada — equipe e equipamento em campo, nada cobrado — que ainda assim
          custa. Antes essa linha era descartada; sem ela o custo da margem saía
          10% menor e a margem 4 pontos maior do que é. */
-      const cst = COLS_CUSTO.reduce((a, c) => a + g(c), 0);
+      const cst = COLS_CUSTO.reduce((a, c) => a + g(c), 0) + (kLoc ? g(kLoc) : 0);
       if(!rt && !cs && !cst) continue;
       const mo = tx(r["Modalidade"]);
       linhas.push([dia,
@@ -5689,7 +5729,9 @@ function montaProd(consBr, orcRsBr, orcSqBr){
         /* custo teórico (24 a 34), na ordem de COLS_CUSTO */
         ...COLS_CUSTO.map(c => r2(g(c))),
         /* imposto sobre a receita (35 a 39), na ordem de COLS_IMP */
-        ...COLS_IMP.map(c => r2(g(c)))]);
+        ...COLS_IMP.map(c => r2(g(c))),
+        /* locação da obra (40) e a descrição dela (41) */
+        r2(kLoc ? g(kLoc) : 0), kLocD ? tx(r[kLocD]) : ""]);
     }
   }else{
     /* sem planilha nova de produção, o conjunto atual segue igual */
