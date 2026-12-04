@@ -1571,8 +1571,9 @@ body.escolhendo{overflow:hidden}
       <div class="cab">
         <div>
           <h1>Margem teórica das obras</h1>
-          <p>A receita faturada menos o custo direto previsto para cada dia de obra. O custo vem calculado
-             na planilha de produção consolidada, a partir do Valor padrão.</p>
+          <p>A receita faturada menos o custo direto e os impostos previstos para cada dia de obra. Custo e
+             imposto vêm calculados na planilha de produção consolidada, a partir do Valor padrão. É a mesma
+             definição de margem da Pré-margem, então dá para comparar o simulado com o realizado.</p>
         </div>
       </div>
       <div class="slot" data-slot></div>
@@ -1580,7 +1581,7 @@ body.escolhendo{overflow:hidden}
       <div id="mt-vazio" hidden></div>
 
       <div id="mt-corpo">
-        <div class="grade g4" id="mt-kpis"></div>
+        <div class="grade g5" id="mt-kpis"></div>
 
         <section class="painel" id="mt-ficha" style="margin-bottom:14px" hidden></section>
 
@@ -3564,7 +3565,8 @@ const D=0, MQ=1, OB=2, CL=3, CI=4, MD=5, PU=6, CS=7, PS=8, CR=9,
       DIE=21, ALI=22, HOS=23,   /* diesel, alimentação e hospedagem: colunas novas, no fim */
       /* custo teórico, pronto da planilha — mesma ordem de COLS_CUSTO no js-dados */
       CTE=24, CTPM=25, CTPD=26, CPED=27, CDIE=28, CGRA=29,
-      CEST=30, CMAN=31, CVEI=32, CALI=33, CMO=34;
+      CEST=30, CMAN=31, CVEI=32, CALI=33, CMO=34,
+      IRRF=35, IPIS=36, ICOF=37, ICSLL=38, IISS=39;
 
 const P = PROD;
 const LIN = P.linhas;
@@ -4901,13 +4903,25 @@ function pgAnual(){
    linha, calculados lá pelo Power Query a partir do Valor padrão. Aqui o
    painel só SOMA: não há cálculo de custo nesta tela, nem tabela de preço
    no banco, nem chamada de API.
-   É margem de CONTRIBUIÇÃO DIRETA da obra: não entram imposto sobre a
-   receita, depreciação do equipamento nem custo administrativo.
+   É margem de CONTRIBUIÇÃO da obra: entram o custo direto e o imposto sobre a
+   receita (8,65%), que a planilha também calcula. Não entram depreciação do
+   equipamento nem custo administrativo.
    ============================================================ */
 const MT_DE = "2026-01-01";   /* antes disso o custo usa preço atual: fica de fora */
 
 const cCus = r => (r[CTE]||0) + (r[CTPM]||0) + (r[CTPD]||0) + (r[CPED]||0) + (r[CDIE]||0)
                 + (r[CGRA]||0) + (r[CEST]||0) + (r[CMAN]||0) + (r[CVEI]||0) + (r[CALI]||0) + (r[CMO]||0);
+/* imposto sobre a receita, calculado na própria planilha: IRRF 1,50 + PIS 0,65
+   + COFINS 3,00 + CSLL 1,00 + ISS 2,50 = 8,65% do faturado. Entra na margem,
+   igual à pré-margem — as duas telas passam a falar a mesma língua. */
+const cImp = r => (r[IRRF]||0) + (r[IPIS]||0) + (r[ICOF]||0) + (r[ICSLL]||0) + (r[IISS]||0);
+const MT_IMP = [
+  {nome:"IRRF",   f: r => r[IRRF]||0},
+  {nome:"PIS",    f: r => r[IPIS]||0},
+  {nome:"COFINS", f: r => r[ICOF]||0},
+  {nome:"CSLL",   f: r => r[ICSLL]||0},
+  {nome:"ISS",    f: r => r[IISS]||0},
+];
 /* pacote gravado antes das colunas de custo existirem: a tela avisa em vez de mostrar 100% */
 const TEM_CUSTO = LIN.some(r => cCus(r) > 0);
 
@@ -4982,20 +4996,22 @@ function pgMargem(){
   el("mt-corpo").hidden = false;
 
   const rows = LINF.filter(r => r[D] >= MT_DE && (r[RT] || cCus(r)));
-  const rec = soma(rows, vRS), cus = soma(rows, cCus), mg = rec - cus;
+  const rec = soma(rows, vRS), cus = soma(rows, cCus), imp = soma(rows, cImp);
+  const mg = rec - cus - imp;
 
   /* ----- cartões ----- */
   el("mt-kpis").innerHTML =
       kpi("Receita faturada", rs(rec),
           `${nf(rows.filter(r => r[RT]).length)} com receita · ${nf(rows.length)} com receita ou custo`)
     + kpi("Custo teórico", rs(cus), mtP(cus, rec) + " da receita")
-    + kpi("Margem de contribuição", mtRSK(mg), "receita menos custo direto de obra")
-    + kpi("Margem", mtPC(mg, rec), "sem imposto, depreciação e custo fixo");
+    + kpi("Impostos", rs(imp), mtP(imp, rec) + " da receita")
+    + kpi("Margem de contribuição", mtRSK(mg), "receita menos custo e impostos")
+    + kpi("Margem", mtPC(mg, rec), "sem depreciação e custo fixo");
 
   /* ----- corte escolhido ----- */
   const dm = MT_DIMS[mtDim];
   el("mt-tab-t").textContent = "Margem por " + dm.cab.toLowerCase().replace("nº da ", "");
-  const gr = agrupa(rows, dm.val, {rec: vRS, cus: cCus}).sort((a,b) => b.rec - a.rec);
+  const gr = agrupa(rows, dm.val, {rec: vRS, cus: cCus, imp: cImp}).sort((a,b) => b.rec - a.rec);
   /* guarda o recorte para a ficha poder remontar a obra clicada */
   MT_ROWS = rows; MT_DM = dm;
   /* quem é o cliente de cada chave: no corte por obra, o nome entra embaixo do número */
@@ -5005,12 +5021,13 @@ function pgMargem(){
     if(!donoDe.has(k)) donoDe.set(k, nomeCli(r[CL]) || "\u2014");
   });
   el("mt-tab").innerHTML = tabela(
-    [dm.cab, "Lançs.", "Receita", "Custo teórico", "Margem", "Margem %"],
+    [dm.cab, "Lançs.", "Receita", "Custo teórico", "Impostos", "Margem", "Margem %"],
     gr.map(g => [
       `<span data-mt="${esc(String(g.k))}"></span><b>${esc(String(g.k))}</b>`
       + (donoDe.has(g.k) ? `<span class="pm-loc">${esc(donoDe.get(g.k))}</span>` : ""),
-      nf(g.n), rsC(g.rec), rsC(g.cus), mtRS(g.rec - g.cus), mtPill(g.rec - g.cus, g.rec)]),
-    gr.length ? ["Total", nf(rows.length), rsC(rec), rsC(cus), mtRS(mg), mtPill(mg, rec)] : null,
+      nf(g.n), rsC(g.rec), rsC(g.cus), rsC(g.imp),
+      mtRS(g.rec - g.cus - g.imp), mtPill(g.rec - g.cus - g.imp, g.rec)]),
+    gr.length ? ["Total", nf(rows.length), rsC(rec), rsC(cus), rsC(imp), mtRS(mg), mtPill(mg, rec)] : null,
     {cru0: true});
   segmentado(el("mt-dim"), v => { mtDim = v; MT_SEL = null; pgMargem(); });
 
@@ -5029,18 +5046,19 @@ function pgMargem(){
   mtFicha();
 
   /* ----- evolução mensal ----- */
-  const ms = agrupa(rows, r => r[D].slice(0,7), {rec: vRS, cus: cCus}).sort((a,b) => a.k.localeCompare(b.k));
+  const ms = agrupa(rows, r => r[D].slice(0,7), {rec: vRS, cus: cCus, imp: cImp}).sort((a,b) => a.k.localeCompare(b.k));
   const umAno = new Set(ms.map(x => x.k.slice(0,4))).size === 1;
   el("mt-mes").innerHTML = gGrupos(
     ms.map(m => ({
       rot: MES3[+m.k.slice(5,7)-1] + (umAno ? "" : "/" + m.k.slice(2,4)),
-      vals: [m.rec, m.cus],
-      txts: [rsC(m.rec), rsC(m.cus)],
-      pilula: {txt: mtP(m.rec - m.cus, m.rec),
-               cor: (m.rec - m.cus) < 0 ? "var(--warn)" : null,
-               bom: (m.rec - m.cus) >= 0}
+      vals: [m.rec, m.cus, m.imp],
+      txts: [rsC(m.rec), rsC(m.cus), rsC(m.imp)],
+      pilula: {txt: mtP(m.rec - m.cus - m.imp, m.rec),
+               cor: (m.rec - m.cus - m.imp) < 0 ? "var(--warn)" : null,
+               bom: (m.rec - m.cus - m.imp) >= 0}
     })),
-    [{nome:"Receita faturada", cor:"var(--s1)"}, {nome:"Custo teórico", cor:"var(--s2)"}],
+    [{nome:"Receita faturada", cor:"var(--s1)"}, {nome:"Custo teórico", cor:"var(--s2)"},
+     {nome:"Impostos", cor:"var(--s4)"}],
     {h:300, bw:28});
 }
 
@@ -5060,7 +5078,8 @@ function mtFicha(){
   const marca = el("mt-tab").querySelector(`[data-mt="${CSS.escape(MT_SEL)}"]`);
   if(marca && marca.closest("tr")) marca.closest("tr").classList.add("pm-aberta");
 
-  const rec = soma(linhas, vRS), cus = soma(linhas, cCus), mg = rec - cus;
+  const rec = soma(linhas, vRS), cus = soma(linhas, cCus), imp = soma(linhas, cImp);
+  const mg = rec - cus - imp;
   const dias = new Set(linhas.map(r => r[D])).size;
   const maqs = [...new Set(linhas.map(r => nomeMaq(r[MQ])))].filter(Boolean);
   const mods = [...new Set(linhas.map(r => nomeMod(r[MD])))].filter(Boolean);
@@ -5074,6 +5093,10 @@ function mtFicha(){
     .sort((a,b) => b[1] - a[1])
     .map(x => [x[0], rsC(x[1]), mtP(x[1], total)]);
   const tRec = conta(MT_REC, rec), tCus = conta(MT_CUS, cus);
+  /* o imposto incide sobre a receita, nao sobre o custo: o percentual aqui e da receita */
+  const tImp = MT_IMP.map(c => [c.nome, soma(linhas, c.f)])
+    .filter(x => Math.abs(x[1]) > 0.004).sort((a,b) => b[1] - a[1])
+    .map(x => [x[0], rsC(x[1]), mtP(x[1], rec)]);
 
   box.hidden = false;
   box.innerHTML = `
@@ -5090,6 +5113,7 @@ function mtFicha(){
     <div class="pm-retrato">
       <div><span class="eyebrow">Receita faturada</span><b>${rs(rec)}</b></div>
       <div><span class="eyebrow">Custo te\u00f3rico</span><b>${rs(cus)}</b></div>
+      <div><span class="eyebrow">Impostos</span><b>${rs(imp)}</b></div>
       <div><span class="eyebrow">Margem de contribui\u00e7\u00e3o</span><b${mtCor(mg)}>${rs(mg)}</b></div>
       <div><span class="eyebrow">Margem</span><b>${mtPill(mg, rec)}</b></div>
     </div>
@@ -5109,6 +5133,10 @@ function mtFicha(){
           : vazio("Sem custo te\u00f3rico neste recorte.")}</div>
       </div>
     </div>
+    ${tImp.length ? `
+    <div class="eyebrow" style="margin-top:16px">Imposto sobre a receita</div>
+    <div class="rolagem-x">${tabela(["Imposto","Valor","% da receita"], tImp,
+      ["Total de impostos", rsC(imp), mtP(imp, rec)])}</div>` : ""}
     <p class="hint" style="margin-top:14px">
       ${maqs.length ? `Equipamento: <b>${esc(maqs.join(", "))}</b>. ` : ""}
       ${mods.length ? `Modalidade: <b>${esc(mods.join(", "))}</b>. ` : ""}
@@ -5560,12 +5588,24 @@ const COLS_CUSTO = [
   "Custo alimentação (R$)",
   "Custo mão de obra (R$)"];
 
+/* imposto sobre a receita, também calculado na própria planilha. Entram DEPOIS
+   das colunas de custo, nas posições 35 a 39 do pacote: a ORDEM desta lista tem
+   de casar com os índices IRRF..ISS do js-app. Não reordene. */
+const COLS_IMP = [
+  "Imposto IRRF (R$)",
+  "Imposto PIS (R$)",
+  "Imposto COFINS (R$)",
+  "Imposto CSLL (R$)",
+  "Imposto ISS (R$)"];
+
 const COLS_CONS = ["Data", "Máquina", "Nº Obra", "Nome Obra", "Endereço", "Modalidade",
   "Produção (un.)", "Capacidade Produtiva (Seq)", "Produção (Seq)", "Capacidade Produtiva (R$)",
   "Produção (R$)", "Produção + Diária", "Transporte (R$)", "Mob. Equipe (R$)",
   "Desmob. Equipe (R$)", "Diária de Integração (R$)", "Elaboração de Documentos (R$)",
   "Outros (R$)", "Horas (R$)", "Receita Total", "Diária Improdutiva (R$)",
   "Diesel (R$)", "Alimentação (R$)", "Hospedagem (R$)", ...COLS_CUSTO];
+/* as de imposto ficam fora da conferência de propósito: um consolidado gerado
+   antes delas existirem continua sendo aceito, e o imposto entra como zero. */
 const OPC_F = new Set(["Cravação", "Descravação"]);   /* não exigidas na conferência */
 const COLS_FECH = Object.keys(DE_PARA_F).filter(c => !OPC_F.has(c));
 const COLS_ORS  = ["Data", "Tipo de Ensaio", "Receita Total"];
@@ -5647,7 +5687,9 @@ function montaProd(consBr, orcRsBr, orcSqBr){
         /* colunas novas entram no fim: nenhuma posição anterior se move */
         r2(g("Diesel (R$)")), r2(g("Alimentação (R$)")), r2(g("Hospedagem (R$)")),
         /* custo teórico (24 a 34), na ordem de COLS_CUSTO */
-        ...COLS_CUSTO.map(c => r2(g(c)))]);
+        ...COLS_CUSTO.map(c => r2(g(c))),
+        /* imposto sobre a receita (35 a 39), na ordem de COLS_IMP */
+        ...COLS_IMP.map(c => r2(g(c)))]);
     }
   }else{
     /* sem planilha nova de produção, o conjunto atual segue igual */
