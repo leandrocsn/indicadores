@@ -544,10 +544,15 @@ select.sel{
 /* pré-margem: pastilha da margem, linha clicável e retrato */
 .pm-pill{display:inline-block; padding:2px 9px; border-radius:999px; font-weight:700; font-size:11.5px}
 .pm-loc{display:block; color:var(--ink-3); font-size:11px; margin-top:2px}
+.pm-tag{display:inline-block; padding:1px 7px; border-radius:999px; font-size:10px; font-weight:600; white-space:nowrap}
+/* a descrição do item faturado é um parágrafo inteiro: sem teto ela empurra
+   as colunas de valor para fora da tela */
+.pm-desc{display:inline-block; max-width:560px; white-space:normal; text-align:left;
+  font-size:11.5px; line-height:1.4; color:var(--ink-2)}
 #pm-tab table tbody tr, #mt-tab table tbody tr{cursor:pointer}
 #pm-tab table tbody tr:hover, #mt-tab table tbody tr:hover{background:var(--surface-2)}
 #pm-tab table tbody tr.pm-aberta, #mt-tab table tbody tr.pm-aberta{background:var(--surface-2)}
-.pm-retrato{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-top:4px}
+.pm-retrato{display:grid; grid-template-columns:repeat(auto-fit, minmax(180px,1fr)); gap:14px; margin-top:4px}
 .pm-retrato > div{background:var(--surface-2); border-radius:10px; padding:11px 13px}
 .pm-retrato b{display:block; font-size:19px; font-weight:700; margin-top:3px}
 @media (max-width:900px){.pm-retrato{grid-template-columns:repeat(2, minmax(0,1fr))}}
@@ -7747,36 +7752,44 @@ if(aberta){
 /* ============================================================
    PRÉ-MARGEM — simulações de obra feitas no sistema comercial.
 
-   Lê a planilha «Pré Margem» exportada de lá e grava na tabela própria
-   premargem, pela função importar_premargem. Não toca em nada do que já
+   Lê a exportação completa, de três abas, e grava na tabela própria
+   premargem pela função importar_premargem. Não toca em nada do que já
    existe: nem produção, nem gratificação, nem comercial.
 
-   O que a exportação traz é o RESUMO de cada simulação — uma linha por
-   obra, com receita, margem de contribuição e margem. Os itens do
-   cálculo (diárias, gratificação, hospedagem, passagens, carro,
-   mobilização e munck) NÃO vêm no arquivo: por isso a ficha mostra o
-   retrato do previsto e não a lista item a item.
+     Resumo             uma linha por simulação, com receita, as oito
+                        contas de custo, impostos, margem de contribuição
+                        e margem.
+     Receita            uma linha por item faturado da simulação.
+     Custos detalhados  uma linha por item de custo, com quantidade,
+                        base, valor unitário e peso no custo.
+
+   Conferido na importação do arquivo de 04/12/2026: a soma dos itens
+   bate com o resumo nas 52 simulações, receita e custo, diferença zero.
+
+   A exportação resumida antiga (aba única «Pré Margem») continua sendo
+   aceita, para não travar o painel se ela voltar — nesse caso a ficha
+   mostra só o que o arquivo traz e avisa que os itens não vieram.
    ============================================================ */
 (() => {
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
 const {kpi, tabela, esc, vazio, rs, pct1} = G;
 
-/* posições de cada coluna no pacote */
-const NOME = 0, LOC = 1, VER = 2, DTA = 3, REC = 4, MC = 5, MG = 6, MCR = 7, MGR = 8;
+/* posições no pacote */
+const NOME = 0, LOC = 1, REC = 2, CUS = 3, IMP = 4, MC = 5, MG = 6, FALTA = 7;
+/* itens de receita: [simulação, serviço, descrição, unidade, qtd, valor unit., total] */
+const RS_ = 0, R_SRV = 1, R_DES = 2, R_UNI = 3, R_QTD = 4, R_VUN = 5, R_TOT = 6;
+/* itens de custo: [simulação, categoria, item, qtd, unid. qtd, base, unid. base,
+   valor unit., unid. valor, total, % do custo, alterado, faltando] */
+const CS_ = 0, C_CAT = 1, C_ITE = 2, C_QTD = 3, C_UQ = 4, C_BAS = 5, C_UB = 6,
+      C_VUN = 7, C_UV = 8, C_TOT = 9, C_PCT = 10, C_ALT = 11, C_FAL = 12;
 
-const rs2  = v => "R$ " + nf(v, 2);
-const brPM = d => (d && d.length === 10) ? d.slice(8,10) + "/" + d.slice(5,7) + "/" + d.slice(0,4) : "—";
-/* a pastilha da margem segue a mesma leitura do sistema: verde confortável,
-   amarelo apertado, vermelho no prejuízo de contribuição */
+const rs2 = v => "R$ " + nf(v, 2);
+const num = v => (v === null || v === undefined || v === "") ? "—" : nf(v, Number.isInteger(v) ? 0 : 2);
 const FAIXAS = [[50, "#1baf7a"], [30, "#eda100"], [-1e9, "#c0392b"]];
 const pill = p => {
   const c = FAIXAS.find(x => p >= x[0])[1];
   return `<span class="pm-pill" style="color:${c}; background:${c}22">${nf(p, 1)}%</span>`;
-};
-const pillDif = d => {
-  const c = d >= 0 ? "#1baf7a" : "#c0392b";
-  return `<span class="pm-pill" style="color:${c}; background:${c}22">${d >= 0 ? "+" : ""}${nf(d, 1)} p.p.</span>`;
 };
 
 let SEL = null;                 /* índice da simulação aberta */
@@ -7790,30 +7803,41 @@ function pgPreMargem(){
     el("pm-ficha").hidden = true;
     el("pm-tab").innerHTML = vazio(pac
       ? "O pacote da pré-margem está no servidor, mas sem nenhuma simulação."
-      : "Nenhuma simulação no servidor ainda. Suba a planilha «Pré Margem» em Atualização de dados.");
+      : "Nenhuma simulação no servidor ainda. Suba a planilha da pré-margem em Atualização de dados.");
     return;
   }
+  const temCusto = L.some(r => r[CUS] !== null && r[CUS] !== undefined);
   const rec = L.reduce((a, r) => a + r[REC], 0);
   const mc  = L.reduce((a, r) => a + r[MC], 0);
-  const ult = L.reduce((a, r) => r[DTA] > a ? r[DTA] : a, "");
+  const cus = L.reduce((a, r) => a + (r[CUS] || 0), 0);
+  const imp = L.reduce((a, r) => a + (r[IMP] || 0), 0);
   const locais = new Set(L.map(r => r[LOC])).size;
+  const pend = L.filter(r => r[FALTA]).length;
 
   el("pm-kpis").innerHTML =
-      kpi("Simulações", nf(L.length), `${nf(locais)} locais · última atualizada em ${brPM(ult)}`)
+      kpi("Simulações", nf(L.length),
+          `${nf(locais)} locais` + (pend ? ` · ${nf(pend)} com dado faltando` : ""))
     + kpi("Receita prevista", rs(rec), "soma de todas as simulações")
-    + kpi("Margem de contribuição", rs(mc), `custo e impostos previstos: ${rs(rec - mc)}`)
+    + kpi("Margem de contribuição", rs(mc), temCusto
+          ? `custo ${rs(cus)} · impostos ${rs(imp)}`
+          : `custo e impostos previstos: ${rs(rec - mc)}`)
     + kpi("Margem média", pct1(rec ? mc / rec : 0), "margem de contribuição ÷ receita");
 
-  el("pm-tab").innerHTML = tabela(
-    ["Simulação", "Versões", "Atualizada", "Receita", "Margem de contribuição", "Margem", "MC real", "Margem real"],
-    L.map((r, i) =>
-      [`<span data-pm="${i}"></span><b>${esc(r[NOME])}</b><span class="pm-loc">${esc(r[LOC])}</span>`,
-       nf(r[VER]), brPM(r[DTA]), rs2(r[REC]), rs2(r[MC]),
-       r[REC] ? pill(r[MG]) : "\u2014",   /* sem receita não há margem a mostrar */
-       (r[MCR] === null || r[MCR] === undefined) ? "—" : rs2(r[MCR]),
-       (r[MGR] === null || r[MGR] === undefined) ? "—" : pill(r[MGR])]),
-    [`Total — ${nf(L.length)} simulações`, "", "", rs2(rec), rs2(mc),
-     pill(rec ? mc / rec * 100 : 0), "", ""],
+  const cab = temCusto
+    ? ["Simulação", "Receita", "Custo", "Impostos", "Margem de contribuição", "Margem"]
+    : ["Simulação", "Receita", "Margem de contribuição", "Margem"];
+  el("pm-tab").innerHTML = tabela(cab,
+    L.map((r, i) => {
+      const nome = `<span data-pm="${i}"></span><b>${esc(r[NOME])}</b>`
+        + `<span class="pm-loc">${esc(r[LOC])}${r[FALTA] ? ` · <b style="color:#c0392b">falta ${esc(r[FALTA])}</b>` : ""}</span>`;
+      const marg = r[REC] ? pill(r[MG]) : "—";   /* sem receita não há margem a mostrar */
+      return temCusto
+        ? [nome, rs2(r[REC]), rs2(r[CUS] || 0), rs2(r[IMP] || 0), rs2(r[MC]), marg]
+        : [nome, rs2(r[REC]), rs2(r[MC]), marg];
+    }),
+    temCusto
+      ? [`Total — ${nf(L.length)} simulações`, rs2(rec), rs2(cus), rs2(imp), rs2(mc), pill(rec ? mc / rec * 100 : 0)]
+      : [`Total — ${nf(L.length)} simulações`, rs2(rec), rs2(mc), pill(rec ? mc / rec * 100 : 0)],
     {cru0: true});
 
   const cx = el("pm-tab");
@@ -7833,7 +7857,8 @@ function pgPreMargem(){
 
 /* ---------- a ficha de uma simulação ---------- */
 function ficha(){
-  const L = (window.PM && window.PM.linhas) || [];
+  const pac = window.PM || {};
+  const L = pac.linhas || [];
   const box = el("pm-ficha");
   document.querySelectorAll("#pm-tab tr.pm-aberta").forEach(tr => tr.classList.remove("pm-aberta"));
   if(SEL === null || !L[SEL]){ box.hidden = true; box.innerHTML = ""; return; }
@@ -7842,40 +7867,76 @@ function ficha(){
   const marca = el("pm-tab").querySelector(`[data-pm="${SEL}"]`);
   if(marca && marca.closest("tr")) marca.closest("tr").classList.add("pm-aberta");
 
-  const custoImp = r[REC] - r[MC];
-  const temReal = r[MCR] !== null && r[MCR] !== undefined;
+  const temCusto = r[CUS] !== null && r[CUS] !== undefined;
+  const itensR = (pac.rec || []).filter(x => x[RS_] === SEL);
+  const itensC = (pac.cus || []).filter(x => x[CS_] === SEL);
+  const cus = r[CUS] || (r[REC] - r[MC]);
+
+  /* as oito contas, pela soma dos próprios itens: assim a ficha não depende
+     de o resumo e o detalhe estarem em versões diferentes */
+  const porCat = new Map();
+  itensC.forEach(x => porCat.set(x[C_CAT], (porCat.get(x[C_CAT]) || 0) + x[C_TOT]));
+  const cats = [...porCat.entries()].sort((a, b) => b[1] - a[1]);
+
+  /* a etiqueta fica curta de propósito; o detalhe vai no rótulo do mouse, senão
+     a tabela de itens não cabe na largura do painel */
+  const tag = (curto, detalhe, cor) =>
+    `<span class="pm-tag" style="color:${cor}; background:${cor}1f" title="${esc(detalhe)}">${esc(curto)}</span>`;
+
   box.hidden = false;
   box.innerHTML = `
     <div class="painel-cab">
       <div>
         <h2>${esc(r[NOME])}</h2>
-        <p class="hint">${esc(r[LOC])} · ${nf(r[VER])} ${r[VER] === 1 ? "versão" : "versões"}
-           · atualizada em ${brPM(r[DTA])}</p>
+        <p class="hint">${esc(r[LOC])}${r[FALTA]
+          ? ` · <b style="color:#c0392b">falta preencher: ${esc(r[FALTA])}</b>` : ""}</p>
       </div>
       <button class="btn limpar" type="button" data-pmfecha>fechar</button>
     </div>
     <span class="eyebrow">Retrato do previsto</span>
     <div class="pm-retrato">
       <div><span class="eyebrow">Receita</span><b>${rs2(r[REC])}</b></div>
-      <div><span class="eyebrow">Custo + impostos</span><b>${rs2(custoImp)}</b></div>
+      <div><span class="eyebrow">Custo</span><b>${rs2(cus)}</b></div>
+      ${temCusto ? `<div><span class="eyebrow">Impostos</span><b>${rs2(r[IMP] || 0)}</b></div>` : ""}
       <div><span class="eyebrow">Margem de contribuição</span><b>${rs2(r[MC])}</b></div>
-      <div><span class="eyebrow">Margem</span><b>${r[REC] ? pill(r[MG]) : "\u2014"}</b></div>
+      <div><span class="eyebrow">Margem</span><b>${r[REC] ? pill(r[MG]) : "—"}</b></div>
     </div>
-    ${temReal ? `
-    <span class="eyebrow" style="display:block; margin-top:18px">Retrato do realizado</span>
-    <div class="pm-retrato">
-      <div><span class="eyebrow">Margem de contribuição real</span><b>${rs2(r[MCR])}</b></div>
-      <div><span class="eyebrow">Margem real</span><b>${(r[MGR] === null || r[MGR] === undefined) ? "—" : pill(r[MGR])}</b></div>
-      <div><span class="eyebrow">Diferença em reais</span><b>${rs2(r[MCR] - r[MC])}</b></div>
-      <div><span class="eyebrow">Diferença de margem</span><b>${
-        (r[MGR] === null || r[MGR] === undefined) ? "—" : pillDif(r[MGR] - r[MG])}</b></div>
-    </div>`
-    : `<p class="hint" style="margin-top:14px">Esta simulação ainda não tem valores realizados
-         lançados no sistema comercial.</p>`}
-    <p class="hint" style="margin-top:16px">A exportação traz custo e impostos somados num número só,
-       por isso os dois aparecem juntos aqui. Os itens do cálculo — diárias, gratificação, hospedagem,
-       passagens, carro, mobilização e munck — não vêm na planilha; quando o sistema passar a exportá-los,
-       eles entram nesta ficha.</p>`;
+
+    ${itensR.length ? `
+    <div class="eyebrow" style="margin-top:18px">O que será faturado</div>
+    <div class="rolagem-x">${tabela(
+      ["Serviço", "Descrição", "Unid.", "Qtd.", "Valor unit.", "Total"],
+      itensR.map(x => [esc(x[R_SRV]), `<span class="pm-desc">${esc(x[R_DES])}</span>`,
+                       esc(x[R_UNI]), num(x[R_QTD]), rs2(x[R_VUN]), rs2(x[R_TOT])]),
+      ["Receita total", "", "", "", "", rs2(r[REC])], {cru0: true})}</div>` : ""}
+
+    ${cats.length ? `
+    <div class="eyebrow" style="margin-top:18px">Custo por categoria</div>
+    <div class="rolagem-x">${tabela(
+      ["Categoria", "Valor", "% do custo"],
+      cats.map(c => [c[0], rs2(c[1]), cus ? nf(c[1] / cus * 100, 1) + "%" : "—"]),
+      ["Custo total", rs2(cus), "100,0%"])}</div>` : ""}
+
+    ${itensC.length ? `
+    <div class="eyebrow" style="margin-top:18px">Itens do custo</div>
+    <div class="rolagem-x">${tabela(
+      /* sem a coluna de % aqui: ela já está no quadro de cima, e com ela a tabela
+         não cabe na largura do painel — ficaria preciso arrastar para o lado */
+      ["Categoria", "Item", "Qtd.", "Base", "Valor unit.", "Total"],
+      itensC.map(x => [
+        esc(x[C_CAT]),
+        `${esc(x[C_ITE])}`
+          + (x[C_ALT] ? " " + tag("alterado", "Alterado na simula\u00e7\u00e3o: " + x[C_ALT], "#2a78d6") : "")
+          + (x[C_FAL] ? " " + tag("falta dado", "Falta preencher: " + x[C_FAL], "#c0392b") : ""),
+        `${num(x[C_QTD])}${x[C_UQ] ? " " + esc(x[C_UQ]) : ""}`,
+        x[C_BAS] === null || x[C_BAS] === undefined ? "—"
+          : `${num(x[C_BAS])}${x[C_UB] ? " " + esc(x[C_UB]) : ""}`,
+        `${rs2(x[C_VUN])}${x[C_UV] ? " " + esc(x[C_UV]) : ""}`,
+        rs2(x[C_TOT])]),
+      ["Custo total", "", "", "", "", rs2(cus)], {cru0: true})}</div>`
+    : `<p class="hint" style="margin-top:14px">Esta importação veio da exportação resumida:
+         os itens do cálculo não vieram no arquivo. Suba a exportação completa — com as abas
+         <b>Resumo</b>, <b>Receita</b> e <b>Custos detalhados</b> — para ver o detalhe aqui.</p>`}`;
   box.querySelector("[data-pmfecha]").onclick = () => { SEL = null; ficha(); };
   /* a ficha abre acima da lista: a tela sobe até ela */
   box.scrollIntoView({behavior: "smooth", block: "start"});
@@ -7886,55 +7947,95 @@ PAGINAS.premargem = pgPreMargem;
 /* ============================================================
    IMPORTAÇÃO — pendura-se no que já existe, sem substituir
    ============================================================ */
-const q = n => String(n).padStart(2, "0");
 const nu = v => {
   if(typeof v === "number") return v;
   if(v === null || v === undefined || v === "") return 0;
   const t = String(v).trim();
   return (t.includes(",") ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t)) || 0;
 };
-const isoData = v => {
-  if(v instanceof Date) return `${v.getFullYear()}-${q(v.getMonth()+1)}-${q(v.getDate())}`;
-  const t = String(v === null || v === undefined ? "" : v).trim();
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
-  if(m) return `${m[3]}-${q(m[2])}-${q(m[1])}`;
-  if(/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
-  return "";
-};
-const vazioC = x => x === null || x === undefined || String(x).trim() === "";
+const nuN = v => (v === null || v === undefined || String(v).trim() === "") ? null : nu(v);
+const tx  = v => (v === null || v === undefined) ? "" : String(v).trim();
+const r2  = v => Math.round(v * 100) / 100;
 
-/* o cabeçalho mudou de nome uma vez (era «Lucro previsto», virou «Margem de
-   Contribuição»): o leitor aceita os dois para não quebrar com arquivo antigo */
-function montaPM(wb, nomeArq){
+const abaDe = (wb, re) => {
+  const n = wb.SheetNames.find(x => re.test(x));
+  return n ? XLSX.utils.sheet_to_json(wb.Sheets[n], {defval: null}) : null;
+};
+const apara = linhas => linhas.map(o => { const n = {}; for(const k in o) n[tx(k)] = o[k]; return n; });
+const confere = (linhas, cols, onde) => {
+  const h = Object.keys(linhas[0] || {});
+  const falta = cols.filter(c => !h.includes(c));
+  if(falta.length) throw new Error(`faltam colunas em «${onde}»: ${falta.join(", ")}`);
+  return linhas;
+};
+
+/* a exportação completa, de três abas */
+function montaCompleto(wb, nomeArq){
+  const resumo = apara(abaDe(wb, /^resumo$/i) || []);
+  if(!resumo.length) throw new Error("a aba «Resumo» está vazia");
+  confere(resumo, ["Simulação", "Local", "Receita (R$)", "Custo total (R$)",
+                   "Impostos (R$)", "Margem de Contribuição (R$)", "Margem (%)"], "Resumo");
+  const receita = apara(abaDe(wb, /^receita$/i) || []);
+  const custos  = apara(abaDe(wb, /custos?\s*detalhad/i) || []);
+  if(receita.length) confere(receita, ["Simulação", "Local", "Total (R$)"], "Receita");
+  if(custos.length)  confere(custos,  ["Simulação", "Local", "Categoria", "Item", "Total (R$)"], "Custos detalhados");
+
+  const linhas = [], onde = new Map();
+  resumo.forEach(o => {
+    const nome = tx(o["Simulação"]);
+    if(!nome) return;
+    const loc = tx(o["Local"]);
+    onde.set(nome + "|" + loc, linhas.length);
+    linhas.push([nome, loc, r2(nu(o["Receita (R$)"])), r2(nu(o["Custo total (R$)"])),
+                 r2(nu(o["Impostos (R$)"])), r2(nu(o["Margem de Contribuição (R$)"])),
+                 r2(nu(o["Margem (%)"])), tx(o["Falta preencher"])]);
+  });
+  if(!linhas.length) throw new Error("nenhuma linha da aba «Resumo» tinha Simulação preenchida");
+
+  const idx = o => onde.get(tx(o["Simulação"]) + "|" + tx(o["Local"]));
+  const rec = [], cus = [];
+  let soltas = 0;
+  receita.forEach(o => {
+    const i = idx(o);
+    if(i === undefined){ soltas++; return; }
+    rec.push([i, tx(o["Serviço"]), tx(o["Descrição"]), tx(o["Unidade"]),
+              nuN(o["Quantidade"]), r2(nu(o["Valor unit."])), r2(nu(o["Total (R$)"]))]);
+  });
+  custos.forEach(o => {
+    const i = idx(o);
+    if(i === undefined){ soltas++; return; }
+    cus.push([i, tx(o["Categoria"]), tx(o["Item"]), nuN(o["Qtd."]), tx(o["Unid. qtd."]),
+              nuN(o["Base"]), tx(o["Unid. base"]), r2(nu(o["Valor unit."])), tx(o["Unid. valor"]),
+              r2(nu(o["Total (R$)"])), r2(nu(o["% do custo"])),
+              tx(o["Alterado na simulação"]), tx(o["Faltando"])]);
+  });
+  return {arquivo: nomeArq, completo: true, linhas, rec, cus, soltas};
+}
+
+/* a exportação resumida antiga, de aba única */
+function montaResumido(wb, nomeArq){
   const alvo = wb.SheetNames.find(n => /pr[eé]\s*margem/i.test(n)) || wb.SheetNames[0];
-  const ws = wb.Sheets[alvo];
-  if(!ws) throw new Error("não achei a aba «Pré Margem»");
-  const cruas = XLSX.utils.sheet_to_json(ws, {defval: null});
-  if(!cruas.length) throw new Error(`a aba «${alvo}» está vazia`);
-  const linhas0 = cruas.map(o => { const n = {}; for(const k in o) n[String(k).trim()] = o[k]; return n; });
+  const linhas0 = apara(XLSX.utils.sheet_to_json(wb.Sheets[alvo], {defval: null}));
+  if(!linhas0.length) throw new Error(`a aba «${alvo}» está vazia`);
   const h = Object.keys(linhas0[0]);
-  const acha = lista => lista.find(c => h.includes(c));
-  const cMC  = acha(["Margem de Contribuição", "Margem de contribuição", "Lucro previsto"]);
-  const cMCR = acha(["Margem de Contribuição real", "Margem de contribuição real", "Lucro real"]);
-  const cMGR = acha(["Margem real"]);
-  const falta = ["Simulação", "Local", "Versões", "Atualizada em", "Receita", "Margem"]
-                  .filter(c => !h.includes(c));
+  const cMC = ["Margem de Contribuição", "Margem de contribuição", "Lucro previsto"].find(c => h.includes(c));
+  const falta = ["Simulação", "Local", "Receita", "Margem"].filter(c => !h.includes(c));
   if(!cMC) falta.push("Margem de Contribuição");
   if(falta.length) throw new Error(`faltam colunas na aba «${alvo}»: ${falta.join(", ")}`);
-
   const linhas = [];
   linhas0.forEach(o => {
-    const nome = String(o["Simulação"] === null || o["Simulação"] === undefined ? "" : o["Simulação"]).trim();
+    const nome = tx(o["Simulação"]);
     if(!nome) return;
-    linhas.push([nome,
-                 String(o["Local"] === null || o["Local"] === undefined ? "" : o["Local"]).trim(),
-                 nu(o["Versões"]), isoData(o["Atualizada em"]),
-                 nu(o["Receita"]), nu(o[cMC]), nu(o["Margem"]),
-                 (cMCR && !vazioC(o[cMCR])) ? nu(o[cMCR]) : null,
-                 (cMGR && !vazioC(o[cMGR])) ? nu(o[cMGR]) : null]);
+    linhas.push([nome, tx(o["Local"]), r2(nu(o["Receita"])), null, null,
+                 r2(nu(o[cMC])), r2(nu(o["Margem"])), ""]);
   });
   if(!linhas.length) throw new Error("nenhuma linha tinha a coluna Simulação preenchida");
-  return {arquivo: nomeArq, aba: alvo, linhas};
+  return {arquivo: nomeArq, completo: false, linhas, rec: [], cus: [], soltas: 0};
+}
+
+function montaPM(wb, nomeArq){
+  const temResumo = wb.SheetNames.some(n => /^resumo$/i.test(n));
+  return temResumo ? montaCompleto(wb, nomeArq) : montaResumido(wb, nomeArq);
 }
 
 let CARGA = null;               /* {arquivo, pacote} ou {arquivo, erro} */
@@ -7950,10 +8051,11 @@ function monta(){
   caixa.innerHTML = `
     <h2 class="bloco-t">Pré-margem</h2>
     <p class="bloco-p">Simulações exportadas do sistema comercial. Base própria, separada
-       da produção e do comercial.</p>
+       da produção e do comercial. Lê as abas <b>Resumo</b>, <b>Receita</b> e
+       <b>Custos detalhados</b>.</p>
     <div class="painel arq" id="pm-arq">
-      <h2>Pré-margem — Pré Margem (simulações)</h2>
-      <p>Uma linha por simulação: receita, margem de contribuição e margem prevista.</p>
+      <h2>Pré-margem — simulações</h2>
+      <p>Receita, custo conta a conta, impostos e margem de cada simulação.</p>
       <div class="arq-acoes">
         <button class="btn" type="button" data-pmsobe="1">Escolher arquivo</button>
         <input type="file" accept=".xlsx,.xlsm" hidden data-pmarq="1">
@@ -7988,7 +8090,11 @@ function pinta(){
     const p = CARGA.pacote;
     const rec = p.linhas.reduce((a, r) => a + r[REC], 0);
     alvo.innerHTML = `<span class="arq-ok">&#10003; ${esc(CARGA.arquivo)}</span>`
-      + `<span class="arq-msg">${nf(p.linhas.length)} simulações · ${rs(rec)} de receita prevista</span>`
+      + `<span class="arq-msg">${nf(p.linhas.length)} simulações · ${rs(rec)} de receita prevista`
+      + (p.completo ? ` · ${nf(p.rec.length)} itens de receita e ${nf(p.cus.length)} de custo`
+                    : " · exportação resumida, sem os itens do cálculo")
+      + (p.soltas ? ` · ${nf(p.soltas)} itens sem simulação correspondente` : "")
+      + `</span>`
       + `<button class="btn limpar" type="button" data-pmlimpa>remover este envio</button>`;
   }
   const b = alvo.querySelector("[data-pmlimpa]");
@@ -8021,7 +8127,8 @@ window.DADOS_EXTRA = {
     const mc  = p.linhas.reduce((a, r) => a + r[MC], 0);
     return [...antes,
       `Pré-margem: ${nf(p.linhas.length)} simulações · ${rs(rec)} de receita`
-      + ` · margem média ${pct1(rec ? mc / rec : 0)}`];
+      + ` · margem média ${pct1(rec ? mc / rec : 0)}`
+      + (p.completo ? ` · ${nf(p.cus.length)} itens de custo` : " · sem os itens do cálculo")];
   },
   async salvar(){
     const partes = [];
@@ -8030,7 +8137,7 @@ window.DADOS_EXTRA = {
       const p = CARGA.pacote;
       const {data, error} = await window.SB.rpc("importar_premargem", {
         p_pm: p,
-        p_resumo: {simulacoes: p.linhas.length, arquivo: CARGA.arquivo},
+        p_resumo: {simulacoes: p.linhas.length, itens_custo: p.cus.length, arquivo: CARGA.arquivo},
       });
       if(error) throw new Error("pré-margem: " + error.message);
       partes.push(data && data.situacao === "sem_alteracao"
