@@ -54,6 +54,13 @@ h1,h2,h3{font-family:Archivo,"IBM Plex Sans",sans-serif; margin:0; text-wrap:bal
   font-family:"IBM Plex Mono",monospace; font-size:10.5px; font-weight:500;
   letter-spacing:.13em; text-transform:uppercase; color:var(--ink-3);
 }
+/* título de seção dentro da ficha da obra. Antes era .eyebrow, com a mesma cara
+   do cabeçalho da tabela logo abaixo — os dois se confundiam. Agora é texto
+   normal, maior e escuro, com um respiro até a tabela. */
+.sec-ficha{
+  font-family:Archivo,"IBM Plex Sans",sans-serif; font-size:14px; font-weight:600;
+  color:var(--ink); letter-spacing:.005em; margin:0 0 9px;
+}
 
 /* ---------- topo ---------- */
 .top{
@@ -1595,14 +1602,11 @@ body.escolhendo{overflow:hidden}
               <button type="button" data-v="mod">Modalidade</button>
             </div>
           </div>
-          <p>Troque o corte nos botões ao lado do título. Clique numa linha para abrir a ficha com a
-             receita e o custo conta a conta. Margem negativa aparece em destaque.</p>
           <div class="rolagem-x rolagem-y" id="mt-tab"></div>
         </div>
 
         <div class="painel">
           <h2>Receita e custo mês a mês</h2>
-          <p>A pílula embaixo de cada mês é a margem daquele mês.</p>
           <div class="rolagem-x" id="mt-mes"></div>
         </div>
       </div>
@@ -5005,8 +5009,7 @@ function pgMargem(){
 
   /* ----- cartões ----- */
   el("mt-kpis").innerHTML =
-      kpi("Receita faturada", rs(rec),
-          `${nf(rows.filter(r => r[RT]).length)} com receita · ${nf(rows.length)} com receita ou custo`)
+      kpi("Receita faturada", rs(rec), "tudo que foi produzido no período selecionado")
     + kpi("Custo teórico", rs(cus), mtP(cus, rec) + " da receita")
     + kpi("Impostos", rs(imp), mtP(imp, rec) + " da receita")
     + kpi("Margem de contribuição", mtRSK(mg), "receita menos custo e impostos")
@@ -5085,8 +5088,6 @@ function mtFicha(){
   const rec = soma(linhas, vRS), cus = soma(linhas, cCus), imp = soma(linhas, cImp);
   const mg = rec - cus - imp;
   const dias = new Set(linhas.map(r => r[D])).size;
-  const maqs = [...new Set(linhas.map(r => nomeMaq(r[MQ])))].filter(Boolean);
-  const mods = [...new Set(linhas.map(r => nomeMod(r[MD])))].filter(Boolean);
   const cli  = [...new Set(linhas.map(r => nomeCli(r[CL])))].filter(Boolean);
   const de   = linhas.reduce((a,r) => r[D] < a ? r[D] : a, "9999-99-99");
   const ate  = linhas.reduce((a,r) => r[D] > a ? r[D] : a, "");
@@ -5136,14 +5137,14 @@ function mtFicha(){
     </div>
     <div class="grade g2" style="margin-top:16px">
       <div>
-        <div class="eyebrow">O que foi faturado</div>
+        <div class="sec-ficha">Receita</div>
         <div class="rolagem-x">${tRec.length
           ? tabela(["Conta de receita","Valor","% da receita"], tRec,
               ["Receita total", rsC(rec), "100,0%"])
           : vazio("Sem receita neste recorte.")}</div>
       </div>
       <div>
-        <div class="eyebrow">Qual foi o custo te\u00f3rico</div>
+        <div class="sec-ficha">Custo te\u00f3rico</div>
         <div class="rolagem-x">${tCus.length
           ? tabela(["Conta de custo","Valor","% do custo"], tCus,
               ["Custo te\u00f3rico total", rsC(cus), "100,0%"])
@@ -5151,18 +5152,14 @@ function mtFicha(){
       </div>
     </div>
     ${tLoc.length ? `
-    <div class="eyebrow" style="margin-top:16px">Locações desta obra</div>
+    <div class="sec-ficha" style="margin-top:22px">Locações desta obra</div>
     <div class="rolagem-x">${tabela(["O que foi locado","Valor","% do custo"], tLoc,
       ["Total de locações", rsC(cLoc), mtP(cLoc, cus)])}</div>` : ""}
     ${tImp.length ? `
-    <div class="eyebrow" style="margin-top:16px">Imposto sobre a receita</div>
+    <div class="sec-ficha" style="margin-top:22px">Imposto sobre a receita</div>
     <div class="rolagem-x">${tabela(["Imposto","Valor","% da receita"], tImp,
       ["Total de impostos", rsC(imp), mtP(imp, rec)])}</div>` : ""}
-    <p class="hint" style="margin-top:14px">
-      ${maqs.length ? `Equipamento: <b>${esc(maqs.join(", "))}</b>. ` : ""}
-      ${mods.length ? `Modalidade: <b>${esc(mods.join(", "))}</b>. ` : ""}
-      As contas dos dois lados n\u00e3o se correspondem uma a uma: a maior parte do custo \u00e9 coberta
-      pelo pre\u00e7o da produ\u00e7\u00e3o, n\u00e3o por uma cobran\u00e7a de mesmo nome.</p>`;
+    `;
   box.querySelector("[data-mtfecha]").onclick = () => { MT_SEL = null; mtFicha(); };
   /* a ficha abre acima da tabela: a tela sobe até ela para você não ter de procurar */
   box.scrollIntoView({behavior: "smooth", block: "start"});
@@ -7999,7 +7996,7 @@ function ficha(){
     </div>
 
     ${itensR.length ? `
-    <div class="eyebrow" style="margin-top:18px">O que será faturado</div>
+    <div class="sec-ficha" style="margin-top:22px">O que será faturado</div>
     <div class="rolagem-x">${tabela(
       ["Serviço", "Descrição", "Unid.", "Qtd.", "Valor unit.", "Total"],
       itensR.map(x => [esc(x[R_SRV]), `<span class="pm-desc">${esc(x[R_DES])}</span>`,
@@ -8007,14 +8004,14 @@ function ficha(){
       ["Receita total", "", "", "", "", rs2(r[REC])], {cru0: true})}</div>` : ""}
 
     ${cats.length ? `
-    <div class="eyebrow" style="margin-top:18px">Custo por categoria</div>
+    <div class="sec-ficha" style="margin-top:22px">Custo por categoria</div>
     <div class="rolagem-x">${tabela(
       ["Categoria", "Valor", "% do custo"],
       cats.map(c => [c[0], rs2(c[1]), cus ? nf(c[1] / cus * 100, 1) + "%" : "—"]),
       ["Custo total", rs2(cus), "100,0%"])}</div>` : ""}
 
     ${itensC.length ? `
-    <div class="eyebrow" style="margin-top:18px">Itens do custo</div>
+    <div class="sec-ficha" style="margin-top:22px">Itens do custo</div>
     <div class="rolagem-x">${tabela(
       /* sem a coluna de % aqui: ela já está no quadro de cima, e com ela a tabela
          não cabe na largura do painel — ficaria preciso arrastar para o lado */
