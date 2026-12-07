@@ -1180,6 +1180,7 @@ body.escolhendo{overflow:hidden}
     <nav id="menu">
       <div class="navgrupo">Panorama geral</div>
       <button class="nav" type="button" data-pg="panorama-geral"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10h-10V2ZM12 2a10 10 0 0 1 10 10M3 12h4M12 17v4"/></svg><span>Panorama geral</span></button>
+      <button class="nav" type="button" data-pg="ciclo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg><span>Ciclo operacional</span></button>
       <div class="navgrupo">Comercial</div>
       <button class="nav" type="button" data-pg="com-consultas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16l3-6 4 3 4-7"/></svg><span>Consultas recebidas</span></button>
       <button class="nav" type="button" data-pg="com-equivalentes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M5 7h14M5 17h9"/></svg><span>Consultas equivalentes</span></button>
@@ -1910,7 +1911,6 @@ body.escolhendo{overflow:hidden}
       </div></div>
       <div class="filtros fin-bar" data-finbar="fin-visao"></div>
       <div class="grade g4" id="fv-kpis"></div>
-      <div class="grade g3" id="fv-prazos"></div>
       <div class="painel">
         <h2>Mês a mês</h2>
         <p>O que ainda espera nota, o que virou nota e o que entrou no caixa.
@@ -2254,6 +2254,11 @@ body.escolhendo{overflow:hidden}
       <div class="filtros fin-bar" data-finbar="panorama-geral"></div>
       <div class="grade g5" id="pn-kpis"></div>
       <div class="grade g3" id="pn-alertas"></div>
+      <div class="painel" id="pn-contrato" hidden>
+        <h2>Do contrato ao faturamento</h2>
+        <p id="pn-contrato-p"></p>
+        <div class="grade g4" id="pn-contrato-k"></div>
+      </div>
       <div class="painel">
         <h2>Maturação das medições do período</h2>
         <p>Cada mês traz as medições <b>revisadas naquele mês</b> e, ao lado, quanto delas já
@@ -2283,6 +2288,31 @@ body.escolhendo{overflow:hidden}
     </div>
   </section>
 
+
+  <section class="pagina" id="pg-ciclo">
+    <div class="wrap">
+      <div class="cab"><div>
+        <h1>Ciclo operacional</h1>
+        <p id="ci-sub"></p>
+      </div></div>
+      <div class="filtros fin-bar" data-finbar="ciclo"></div>
+      <div class="grade g3" id="ci-kpis"></div>
+      <div class="painel">
+        <h2>Quanto tempo leva cada etapa</h2>
+        <p>Cada barra é a <b>mediana de dias</b> daquela etapa, pelo mês em que o serviço
+           terminou. A mediana é o caso do meio: metade levou menos, metade levou mais —
+           um caso muito fora da curva não distorce o mês inteiro.</p>
+        <div class="rolagem-x" id="ci-mes"></div>
+        <div class="legenda-fora" id="ci-mes-leg"></div>
+      </div>
+      <div class="painel">
+        <h2>Medição a medição</h2>
+        <p>Da mais demorada para a mais rápida, pelo ciclo inteiro. As etapas sem data
+           ainda aparecem com um traço — é medição que não fechou o ciclo.</p>
+        <div class="rolagem" id="ci-tab"></div>
+      </div>
+    </div>
+  </section>
 
   <!-- ======================= DADOS ======================= -->
   <section class="pagina" id="pg-fotos">
@@ -6780,9 +6810,24 @@ function confere(br, exigidas, onde){
 /* ---------- monta o pacote ---------- */
 const CHANCE_NUM = s => { const t = tx(s); return t.startsWith("1") ? 1 : t.startsWith("2") ? 2 : t.startsWith("3") ? 3 : 0; };
 
+/* o número da obra vem dentro de um texto livre — «G26019 - PANDA ENGENHARIA -
+   BELO HORIZONTE - MG - PDA». Guardamos só o G seguido de 4 a 6 dígitos, que é
+   a forma usada na produção, e jogamos fora o resto. */
+const soObra = v => { const m = /G\s*-?\s*(\d{4,6})/i.exec(tx(v)); return m ? "G" + m[1] : ""; };
+/* a coluna é nova e pode chegar com outro nome na aba Base de Dados-Geoteste.
+   Fica FORA da conferência: um arquivo sem ela continua sendo aceito, só sem
+   o número da obra. */
+const achaObra = r => {
+  if(!r) return null;
+  const ks = Object.keys(r);
+  return ks.find(k => /criar\s*obra/i.test(k))
+      || ks.find(k => /obra/i.test(k) && !/valor|data/i.test(k)) || null;
+};
+
 function montaCom(baseBr, metaBr){
+  const kOb = achaObra(baseBr[0]);
   const dic = {}, idx = {};
-  const CH = ["cli","cid","uf","srv","via","resp","st","rel","set","mod"];
+  const CH = ["cli","cid","uf","srv","via","resp","st","rel","set","mod","ob"];
   CH.forEach(k => { dic[k] = []; idx[k] = new Map(); });
   const põe = (k, s) => {
     if(s === "") return -1;
@@ -6810,6 +6855,8 @@ function montaCom(baseBr, metaBr){
       põe("mod", tx(r["1º Serviço"])), vSrv(r["Valor do 1º Serviço"]),
       põe("mod", tx(r["2º Serviço"])), vSrv(r["Valor do 2º Serviço"]),
       põe("mod", tx(r["3º Serviço"])), vSrv(r["Valor 3º Serviço"]),
+      /* número da obra (24): entra no fim, nenhuma posição anterior se move */
+      põe("ob", kOb ? soObra(r[kOb]) : ""),
     ]);
   }
   const metas = [];
@@ -6820,7 +6867,7 @@ function montaCom(baseBr, metaBr){
   }
   metas.sort((a,b) => a[0].localeCompare(b[0]));
   return {cli:dic.cli, cid:dic.cid, uf:dic.uf, srv:dic.srv, via:dic.via, resp:dic.resp,
-          st:dic.st, rel:dic.rel, set:dic.set, mod:dic.mod, linhas, metas};
+          st:dic.st, rel:dic.rel, set:dic.set, mod:dic.mod, ob:dic.ob, linhas, metas};
 }
 
 /* ---------- tela ---------- */
@@ -6995,14 +7042,18 @@ const TEM = !!(C && C.linhas && C.linhas.length);
 /* ---------- índice das colunas de COM.linhas ---------- */
 const DCH=0, DPR=1, DFE=2, CLI=3, CID=4, UF=5, SRV=6, VIA=7, RESP=8, ST=9,
       REL=10, SET=11, CH=12, VEST=13, VREAL=14, CEQ=15, REQ=16, VFEC=17,
-      M1=18, V1=19, M2=20, V2=21, M3=22, V3=23;
+      M1=18, V1=19, M2=20, V2=21, M3=22, V3=23,
+      /* número da obra: coluna nova, no fim. Pacote gravado antes dela não
+         tem a posição 24 — nm() devolve "" e as telas seguem funcionando. */
+      OB=24;
 
 const L = TEM ? C.linhas : [];
 const nm = (dic, i) => (i >= 0 && C[dic] ? C[dic][i] : "") || "";
 const cli = r => nm("cli", r[CLI]), cidade = r => nm("cid", r[CID]),
       uf = r => nm("uf", r[UF]), srv = r => nm("srv", r[SRV]),
       via = r => nm("via", r[VIA]), resp = r => nm("resp", r[RESP]),
-      sta = r => nm("st", r[ST]), rel = r => nm("rel", r[REL]) || "Sem relevância",
+      sta = r => nm("st", r[ST]), obraCom = r => nm("ob", r[OB]),
+      rel = r => nm("rel", r[REL]) || "Sem relevância",
       setor = r => { const s = nm("set", r[SET]); return (!s || s === "#N/A") ? "Sem setor" : s; };
 /* cidade e estado numa coluna só: «São Paulo (SP)». Assim a tabela cabe na
    tela sem precisar arrastar de lado. */
@@ -7713,10 +7764,10 @@ function pgComFechado(){
     return "R$" + nf(v, 2);
   };
   el("xf-tab").innerHTML = `<div class="tab-cheia">` + tabela(
-    ["Cliente","Responsável","Serviço","Cidade","Valor fechado","Fechamento"],
-    lista.map(r => [cli(r), esc(resp(r)), esc(srv(r)), esc(cidadeUF(r)),
+    ["Nº da obra","Cliente","Responsável","Serviço","Cidade","Valor fechado","Fechamento"],
+    lista.map(r => [obraCom(r) || "—", esc(cli(r)), esc(resp(r)), esc(srv(r)), esc(cidadeUF(r)),
                     rsC2(N(r[VFEC])), brData(r[DFE])]),
-    lista.length ? ["Total","","","", rsC2(soma(lista, r => N(r[VFEC]))), nf(lista.length) + " contratos"] : null)
+    lista.length ? ["Total","","","","", rsC2(soma(lista, r => N(r[VFEC]))), nf(lista.length) + " contratos"] : null)
     + `</div>`;
 }
 
@@ -7792,6 +7843,21 @@ window.COM_API = {
   fechado(no){
     const f = L.filter(r => r[DFE] && ehFechado(r) && (!no || no(r[DFE])));
     return {valor: soma(f, r => N(r[VFEC])), contratos: f.length};
+  },
+  /* o contrato fechado de cada obra, pelo número que agora vem na base do
+     comercial. Sem a coluna, o mapa sai vazio e quem chama não mostra nada. */
+  porObra(){
+    const m = new Map();
+    for(const r of L){
+      const o = obraCom(r);
+      if(!o || !ehFechado(r)) continue;
+      const a = m.get(o) || {fechado: 0, n: 0, de: ""};
+      a.fechado += N(r[VFEC]);
+      a.n++;
+      if(r[DFE] && (!a.de || r[DFE] < a.de)) a.de = r[DFE];
+      m.set(o, a);
+    }
+    return m;
   },
 };
 
@@ -8596,12 +8662,8 @@ function pgFinVisao(){
     + kpi("A receber", rs(emAberto), `${nf(abertas.length)} notas em aberto · ${rs(vencido)} vencido`)
     + kpi("A faturar", rs(neg), "medições em negociação");
 
-  /* os três prazos, medidos nas linhas que já fecharam o ciclo dentro do recorte */
-  el("fv-prazos").innerHTML = CICLOS.map(cl => {
-    const xs = prazosDe(rows.filter(l => no(cl.ate(l))), cl);
-    return kpi(cl.nome, xs.length ? nf(mediana(xs)) + " dias" : "—",
-               xs.length ? `mediana de ${nf(xs.length)} casos · média ${nf(xs.reduce((s2,v)=>s2+v,0)/xs.length,1)} dias` : "sem caso fechado no recorte");
-  }).join("");
+  /* os prazos saíram daqui: vivem na tela Ciclo operacional, para a mesma
+     leitura não existir em dois lugares e começar a divergir. */
 
   const a = porMes(rows, "aFaturar", no), b = porMes(rows, "faturado", no), c = porMes(rows, "recebido", no);
   const mm = mesesUsados(a, b, c);
@@ -9543,6 +9605,39 @@ function pgPanoramaGeral(){
     + bt("fat", "Faturado", rs(totPer.fat), "valor aprovado, na data da nota")
     + bt("rec", "Recebido", rs(totPer.rec), "líquido recebido, na data do pagamento");
 
+  /* ---- do contrato ao faturamento ----
+     Agora que o comercial traz o número da obra, dá para pôr lado a lado o que
+     foi FECHADO com o cliente e o que essa mesma obra já PRODUZIU. A base são as
+     obras do recorte que têm contrato localizado no comercial — as outras ficam
+     de fora, e o rodapé diz quantas são, para o número não parecer menor do que
+     deveria. É a obra inteira, não só o período: um contrato fechado em 2025 e
+     produzido em 2026 só faz sentido somado por inteiro. */
+  const mapaCon = (API && API.porObra) ? API.porObra() : new Map();
+  const comCon = obras.filter(o => mapaCon.has(o.ob));
+  const caixa = el("pn-contrato");
+  if(caixa){
+    if(!comCon.length){
+      caixa.hidden = true;
+    }else{
+      caixa.hidden = false;
+      const fech = comCon.reduce((a, o) => a + mapaCon.get(o.ob).fechado, 0);
+      const feito = comCon.reduce((a, o) => a + o.prod, 0);
+      const dif = fech - feito;
+      const semCon = obras.length - comCon.length;
+      el("pn-contrato-p").innerHTML = `O contrato fechado com o cliente contra o que a obra `
+        + `já produziu, somando a obra inteira. ${nf(comCon.length)} `
+        + `${comCon.length === 1 ? "obra do recorte tem" : "obras do recorte têm"} contrato `
+        + `localizado no comercial${semCon ? `; ${nf(semCon)} ficaram de fora por não ter `
+        + `o número da obra lançado lá` : ""}.`;
+      el("pn-contrato-k").innerHTML =
+          kpi("Fechado com o cliente", rs(fech), `${nf(comCon.length)} obras`)
+        + kpi("Já produzido", rs(feito), "receita dos serviços executados")
+        + kpi(dif >= 0 ? "Falta produzir" : "Produzido acima do contrato", rs(Math.abs(dif)),
+              dif >= 0 ? "do que foi contratado" : "aditivos ou serviço além do previsto")
+        + kpi("Do contrato já produzido", fech ? pct1(feito/fech) : "—", "quanto do fechado virou serviço");
+    }
+  }
+
   /* ---- a coorte: das medições revisadas DENTRO do recorte, quanto já voltou ----
      Aqui a linha é a medição, não a obra. Uma medição revisada em março entra em
      março com todo o seu destino: a nota que ela virou, em qualquer mês, e o
@@ -9661,10 +9756,121 @@ function pgPanoramaGeral(){
 }
 
 /* ============================================================
+   CICLO OPERACIONAL
+   Seis marcos, cinco etapas. O começo vem do comercial (data de fechamento do
+   contrato, achada pelo número da obra); o resto vem da planilha de medições:
+   G o início do serviço, H o fim, N o envio da medição, AA a aprovação — que é
+   também a data da nota, porque a nota sai no dia da aprovação — e BZ o
+   recebimento. Cada etapa só conta quando as duas pontas têm data.
+   ============================================================ */
+const ETAPAS = [
+  {id:"fech", nome:"Fechamento \u2192 in\u00edcio do servi\u00e7o", cor:"#7b61c9",
+   de: l => FECH_OBRA.get(obraBase(l.obra)) || "", ate: l => l.dia_ini},
+  {id:"exec", nome:"In\u00edcio \u2192 fim do servi\u00e7o", cor:"var(--s4)",
+   de: l => l.dia_ini, ate: l => l.dia_fim},
+  {id:"env",  nome:"Fim do servi\u00e7o \u2192 envio da medi\u00e7\u00e3o", cor:"var(--s2)",
+   de: l => l.dia_fim, ate: l => l.data_envio},
+  {id:"apr",  nome:"Envio \u2192 aprova\u00e7\u00e3o", cor:"var(--s1)",
+   de: l => l.data_envio, ate: l => l.data_aprovacao},
+  {id:"rec",  nome:"Nota \u2192 recebimento", cor:"var(--s3)",
+   de: l => l.data_nf, ate: l => l.data_recebimento},
+];
+/* o ciclo inteiro, da primeira picareta ao dinheiro na conta */
+const CICLO_TOT = {id:"tot", nome:"Ciclo inteiro: in\u00edcio do servi\u00e7o \u2192 recebimento",
+   de: l => l.dia_ini, ate: l => l.data_recebimento};
+
+/* data de fechamento do contrato de cada obra, pelo comercial. Monta uma vez. */
+let FECH_OBRA_C = null;
+const FECH_OBRA = {
+  get(ob){
+    if(!FECH_OBRA_C){
+      FECH_OBRA_C = new Map();
+      const API = window.COM_API;
+      if(API && API.porObra) for(const [o, v] of API.porObra()) if(v.de) FECH_OBRA_C.set(o, v.de);
+    }
+    return FECH_OBRA_C.get(ob);
+  },
+};
+
+const umDia = (l, c) => { const a = c.de(l), b = c.ate(l);
+  return (a && b && b >= a) ? dias(a, b) : null; };
+const medianaDe = (rows, c) => {
+  const xs = rows.map(l => umDia(l, c)).filter(v => v !== null);
+  return {n: xs.length, med: xs.length ? mediana(xs) : null,
+          mea: xs.length ? xs.reduce((a,v) => a+v, 0)/xs.length : 0};
+};
+
+function pgCiclo(){
+  const pg = "ciclo";
+  barra(pg, "dia_fim");
+  const {rows, no, anos} = recorte(pg);
+  BARRAS[pg].pinta();
+  /* o recorte é pelo FIM DO SERVIÇO: a pergunta é quanto tempo levou o ciclo das
+     obras executadas no período, não quantas notas saíram nele. */
+  const base = rows.filter(l => no(l.dia_fim));
+
+  el("ci-sub").textContent = `${nf(base.length)} medi\u00e7\u00f5es com servi\u00e7o conclu\u00eddo no recorte`
+    + (anos.length ? ` \u00b7 ${anos.join(", ")}` : " \u00b7 todas as datas");
+
+  const cartao = c => {
+    const x = medianaDe(base, c);
+    return kpi(c.nome, x.med === null ? "\u2014" : nf(x.med) + (x.med === 1 ? " dia" : " dias"),
+      x.n ? `mediana de ${nf(x.n)} ${x.n === 1 ? "caso" : "casos"} \u00b7 m\u00e9dia ${nf(x.mea,1)} dias`
+          : "sem caso com as duas datas");
+  };
+  el("ci-kpis").innerHTML = ETAPAS.map(cartao).join("") + cartao(CICLO_TOT);
+
+  /* mês a mês, pelo fim do serviço: a mediana de cada etapa */
+  const porM = new Map();
+  for(const l of base){
+    if(!l.dia_fim) continue;
+    const k = mes(l.dia_fim);
+    if(!porM.has(k)) porM.set(k, ETAPAS.map(() => []));
+    const arr = porM.get(k);
+    ETAPAS.forEach((c, i) => { const d = umDia(l, c); if(d !== null) arr[i].push(d); });
+  }
+  const meses = [...porM.keys()].sort();
+  el("ci-mes").innerHTML = meses.length
+    ? gGrupos(meses.map(m => {
+        const a = porM.get(m);
+        const v = a.map(xs => xs.length ? mediana(xs) : 0);
+        return {rot: rotMes(m), chave: m, vals: v, delta: null,
+                txts: a.map((xs, i) => xs.length ? nf(v[i]) + "d" : "\u2014")};
+      }), ETAPAS.map(c => ({nome: c.nome, cor: c.cor})),
+      {bw: 16, h: 320, topo: 64, selecao: selDe(pg)})
+    : vazio("Sem servi\u00e7o conclu\u00eddo no recorte.");
+  ligaSel("ci-mes", pg, redesenha(pg));
+  avisoSel("ci-mes", pg, m => MES[+m.slice(5,7)-1] + "/" + m.slice(0,4), redesenha(pg));
+
+  /* a tabela respeita o mês clicado no gráfico */
+  const sel = selDe(pg);
+  const lista = base.filter(l => !sel.size || sel.has(mes(l.dia_fim)))
+    .map(l => ({l, tot: umDia(l, CICLO_TOT)}))
+    .sort((a, b) => (b.tot === null ? -1 : b.tot) - (a.tot === null ? -1 : a.tot));
+  const dCel = (l, c) => { const d = umDia(l, c); return d === null ? "\u2014" : nf(d); };
+  /* a tabela mostra no máximo 300 linhas: além disso ela trava a tela e ninguém
+     lê mesmo. O rodapé continua somando o recorte inteiro. */
+  const TETO = 300, cortou = lista.length > TETO, mostra = lista.slice(0, TETO);
+  el("ci-tab").innerHTML = (cortou
+    ? `<p class="hint" style="margin:0 0 8px">Mostrando as ${nf(TETO)} medi\u00e7\u00f5es mais demoradas,
+         de ${nf(lista.length)} no recorte. A mediana do rodap\u00e9 \u00e9 de todas.</p>` : "")
+    + tabela(
+    ["Obra", "Cliente", "Servi\u00e7o", "Fim do servi\u00e7o", ...ETAPAS.map(c => c.nome), "Ciclo inteiro"],
+    mostra.map(x => [x.l.obra || "\u2014", esc(cliDe(x.l)), esc(x.l.servico || ""),
+      brData(x.l.dia_fim), ...ETAPAS.map(c => dCel(x.l, c)),
+      x.tot === null ? "\u2014" : nf(x.tot)]),
+    lista.length ? [`${nf(lista.length)} medi\u00e7\u00f5es`, "", "", "mediana",
+      ...ETAPAS.map(c => { const y = medianaDe(lista.map(x => x.l), c);
+        return y.med === null ? "\u2014" : nf(y.med); }),
+      (() => { const y = medianaDe(lista.map(x => x.l), CICLO_TOT);
+        return y.med === null ? "\u2014" : nf(y.med); })()] : null);
+}
+
+/* ============================================================
    REGISTRO
    ============================================================ */
 const TELAS = {
-  "panorama-geral": pgPanoramaGeral,
+  "panorama-geral": pgPanoramaGeral, "ciclo": pgCiclo,
   "fin-visao": pgFinVisao, "fin-medicoes": pgFinMedicoes, "fin-fatura": pgFinFatura,
   "fin-receb": pgFinReceb,
   "fin-prog": pgFinProg, "fin-afaturar": pgFinAFaturar, "fin-panorama": pgFinPanorama,
