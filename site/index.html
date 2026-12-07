@@ -453,6 +453,11 @@ select.sel{
 
 /* ---------- tabelas ---------- */
 .tab{width:100%; border-collapse:collapse; font-size:12.5px}
+/* cabeçalho preso no topo: rolando a tabela, ele continua à vista. Com
+   border-collapse a borda do th some ao grudar, por isso ela vira um box-shadow.
+   O fundo precisa ser opaco, senão as linhas passam por baixo. */
+.tab thead th{position:sticky; top:0; z-index:2; background:var(--surface);
+  box-shadow:inset 0 -1px 0 var(--line-strong)}
 /* tabela que precisa caber na largura da tela sem arrastar de lado:
    as colunas dividem o espaço e o texto quebra em vez de empurrar. */
 /* tabela com muitas colunas: fonte e respiro menores, para caber numa tela só */
@@ -2267,6 +2272,11 @@ body.escolhendo{overflow:hidden}
         <p id="pn-contrato-p"></p>
         <div class="grade g4" id="pn-contrato-k"></div>
       </div>
+      <div class="painel" id="pn-parado" hidden>
+        <h2>Fechado e ainda n\u00e3o come\u00e7ou</h2>
+        <p id="pn-parado-p"></p>
+        <div class="rolagem-x rolagem-y" id="pn-parado-t" style="max-height:420px"></div>
+      </div>
       <div class="painel">
         <h2>Maturação das medições do período</h2>
         <p>Cada mês traz as medições <b>revisadas naquele mês</b> e, ao lado, quanto delas já
@@ -2312,14 +2322,6 @@ body.escolhendo{overflow:hidden}
       </div>
       <div class="filtros fin-bar" data-finbar="ciclo"></div>
       <div class="grade g3" id="ci-kpis"></div>
-      <div class="painel">
-        <h2>Quanto tempo leva cada etapa</h2>
-        <p>Cada barra é a <b>mediana de dias</b> daquela etapa, pelo mês em que o serviço
-           terminou. A mediana é o caso do meio: metade levou menos, metade levou mais —
-           um caso muito fora da curva não distorce o mês inteiro.</p>
-        <div class="rolagem-x" id="ci-mes"></div>
-        <div class="legenda-fora" id="ci-mes-leg"></div>
-      </div>
       <div class="painel">
         <h2>Medição a medição</h2>
         <p>Da mais demorada para a mais rápida, pelo ciclo inteiro. As etapas sem data
@@ -7866,7 +7868,8 @@ window.COM_API = {
     for(const r of L){
       const o = obraCom(r);
       if(!o || !ehFechado(r)) continue;
-      const a = m.get(o) || {fechado: 0, n: 0, de: ""};
+      const a = m.get(o) || {fechado: 0, n: 0, de: "", cli: ""};
+      if(!a.cli) a.cli = cli(r);
       a.fechado += N(r[VFEC]);
       a.n++;
       if(r[DFE] && (!a.de || r[DFE] < a.de)) a.de = r[DFE];
@@ -9657,6 +9660,45 @@ function pgPanoramaGeral(){
     }
   }
 
+  /* ---- fechado e ainda não começou ----
+     O Panorama é construído sobre ACONTECIMENTOS — produção, medição, nota e
+     recebimento. Uma obra vendida que nunca produziu não gera acontecimento
+     nenhum, então ela não entra na lista, nem no filtro de obra. Ela está
+     contada no cartão «Fechado», que é agregado, mas não dá para achá-la.
+     Este painel é o lugar dela: carteira vendida parada. */
+  const temProd = new Set(EVENTOS.filter(e => e.t === "prod").map(e => e.ob));
+  /* o filtro de data do Panorama é um conjunto de DIAS que tiveram acontecimento.
+     Um contrato fechado num dia sem movimento nenhum nunca estaria nesse conjunto,
+     e a obra sumiria de novo — que é justamente o defeito que este painel conserta.
+     Por isso aqui o recorte é pelo MÊS do fechamento. */
+  const mesesSel = new Set([...inst.atual().datas].map(d => d.slice(0, 7)));
+  const noMes = d => !mesesSel.size || (!!d && mesesSel.has(d.slice(0, 7)));
+  const parados = [...mapaCon.entries()]
+    .filter(([o, v]) => !temProd.has(o) && noMes(v.de))
+    .map(([o, v]) => ({ob: o, cli: v.cli || "\u2014", v: v.fechado, de: v.de,
+                       dias: v.de ? dias(v.de, HOJE) : null}))
+    .sort((a, b) => (b.dias || 0) - (a.dias || 0));
+  const cxPar = el("pn-parado");
+  if(cxPar){
+    if(!parados.length){
+      cxPar.hidden = true;
+    }else{
+      cxPar.hidden = false;
+      const vPar = parados.reduce((a, x) => a + x.v, 0);
+      el("pn-parado-p").innerHTML = `Contratos fechados cuja obra <b>ainda n\u00e3o teve `
+        + `nenhuma produ\u00e7\u00e3o lan\u00e7ada</b>. S\u00e3o ${nf(parados.length)} `
+        + `${parados.length === 1 ? "obra" : "obras"} e <b>${rs(vPar)}</b> de carteira vendida `
+        + `parada. Elas n\u00e3o aparecem nos cart\u00f5es nem no filtro de obra acima justamente `
+        + `por n\u00e3o terem movimento \u2014 este painel \u00e9 o \u00fanico lugar onde elas s\u00e3o vis\u00edveis. `
+        + `O recorte aqui \u00e9 pelo <b>m\u00eas de fechamento</b> do contrato.`;
+      el("pn-parado-t").innerHTML = tabela(
+        ["N\u00ba da obra", "Cliente", "Valor fechado", "Fechamento", "Dias parada"],
+        parados.map(x => [x.ob, esc(x.cli), rsC(x.v), x.de ? brData(x.de) : "\u2014",
+          x.dias === null ? "\u2014" : nf(x.dias)]),
+        [`Total \u00b7 ${nf(parados.length)} obras`, "", rsC(vPar), "", ""]);
+    }
+  }
+
   /* ---- a coorte: das medições revisadas DENTRO do recorte, quanto já voltou ----
      Aqui a linha é a medição, não a obra. Uma medição revisada em março entra em
      março com todo o seu destino: a nota que ela virou, em qualquer mês, e o
@@ -9878,31 +9920,7 @@ function pgCiclo(){
   el("ci-kpis").innerHTML = ETAPAS.map(cartao).join("")
     + cartao(CICLO_TOT) + cartao(CICLO_COM);
 
-  /* mês a mês, pelo fim do serviço: a mediana de cada etapa */
-  const porM = new Map();
-  for(const l of base){
-    if(!l.dia_fim) continue;
-    const k = mes(l.dia_fim);
-    if(!porM.has(k)) porM.set(k, ETAPAS.map(() => []));
-    const arr = porM.get(k);
-    ETAPAS.forEach((c, i) => { const d = umDia(l, c); if(d !== null) arr[i].push(d); });
-  }
-  const meses = [...porM.keys()].sort();
-  el("ci-mes").innerHTML = meses.length
-    ? gGrupos(meses.map(m => {
-        const a = porM.get(m);
-        const v = a.map(xs => xs.length ? mediana(xs) : 0);
-        return {rot: rotMes(m), chave: m, vals: v, delta: null,
-                txts: a.map((xs, i) => xs.length ? nf(v[i]) + "d" : "\u2014")};
-      }), ETAPAS.map(c => ({nome: c.nome, cor: c.cor})),
-      {bw: 16, h: 320, topo: 64, selecao: selDe(pg)})
-    : vazio("Sem servi\u00e7o conclu\u00eddo no recorte.");
-  ligaSel("ci-mes", pg, redesenha(pg));
-  avisoSel("ci-mes", pg, m => MES[+m.slice(5,7)-1] + "/" + m.slice(0,4), redesenha(pg));
-
-  /* a tabela respeita o mês clicado no gráfico */
-  const sel = selDe(pg);
-  const lista = base.filter(l => !sel.size || sel.has(mes(l.dia_fim)))
+  const lista = base
     .map(l => ({l, tot: umDia(l, CICLO_TOT)}))
     .sort((a, b) => (b.tot === null ? -1 : b.tot) - (a.tot === null ? -1 : a.tot));
   const dCel = (l, c) => { const d = umDia(l, c); return d === null ? "\u2014" : nf(d); };
