@@ -50,9 +50,12 @@ body{
 
 h1,h2,h3{font-family:Archivo,"IBM Plex Sans",sans-serif; margin:0; text-wrap:balance}
 .num{font-family:"IBM Plex Mono",ui-monospace,monospace; font-variant-numeric:tabular-nums}
+/* Rótulo de cartão e de coluna. Eram 9,5–10,5px, cinza-claro e com .13em de
+   espaçamento entre letras: três coisas que juntas custam legibilidade numa
+   reunião. Agora maiores, mais escuros e com espaçamento contido. */
 .eyebrow{
-  font-family:"IBM Plex Mono",monospace; font-size:10.5px; font-weight:500;
-  letter-spacing:.13em; text-transform:uppercase; color:var(--ink-3);
+  font-family:"IBM Plex Sans",-apple-system,sans-serif; font-size:11.5px; font-weight:600;
+  letter-spacing:.02em; text-transform:none; color:var(--ink-2);
 }
 /* título de seção dentro da ficha da obra. Antes era .eyebrow, com a mesma cara
    do cabeçalho da tabela logo abaixo — os dois se confundiam. Agora é texto
@@ -73,8 +76,8 @@ h1,h2,h3{font-family:Archivo,"IBM Plex Sans",sans-serif; margin:0; text-wrap:bal
 /* o PNG já é transparente; no tema escuro o filtro clareia o texto e preserva o verde */
 .logo img{height:28px; width:auto; display:block; filter:var(--logo-filtro, none)}
 .mark span{
-  font-family:"IBM Plex Mono",monospace; font-size:10.5px; letter-spacing:.13em;
-  text-transform:uppercase; color:var(--ink-3); padding-bottom:2px;
+  font-family:"IBM Plex Sans",-apple-system,sans-serif; font-size:10.5px; letter-spacing:.06em;
+  text-transform:uppercase; color:var(--ink-2); padding-bottom:2px;
 }
 .brand h1{font-size:15px; font-weight:600; color:var(--ink-2); letter-spacing:-.005em}
 .controls{display:flex; flex-wrap:wrap; align-items:center; gap:10px}
@@ -88,9 +91,28 @@ select:focus-visible,.btn:focus-visible{outline:2px solid var(--s1); outline-off
 .btn{display:inline-flex; align-items:center; gap:7px}
 
 /* ---------- filtros ---------- */
-.filtros{display:flex; flex-wrap:wrap; align-items:flex-end; gap:11px 13px;
+/* A barra de filtros ocupava uma faixa alta em toda tela. Mesma função, menos
+   altura: controles em linha, sem sombra, com divisória em vez de cartão.
+   Nada foi removido — os mesmos filtros, a mesma seleção múltipla. */
+.filtros{display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px;
          background:var(--surface); border:1px solid var(--line); border-radius:var(--r);
-         box-shadow:var(--shadow); padding:13px 16px}
+         padding:8px 12px}
+.filtros .fdrop{gap:0}
+.filtros .fdrop > label{margin-bottom:3px; font-size:10.5px; font-weight:600; color:var(--ink-3)}
+/* hierarquia dos cartões: o indicador principal tem peso visual maior que o
+   indicador de apoio. Antes todos tinham o mesmo, e a tela não dizia o que
+   olhar primeiro. */
+.kpi-rot{font-family:"IBM Plex Sans",-apple-system,sans-serif; font-size:11.5px;
+  font-weight:600; letter-spacing:.01em; color:var(--ink-2)}
+.painel.kpi-forte{padding:16px 18px 14px}
+.painel.kpi-forte .kpi-v{font-size:31px}
+.painel.kpi-forte .eyebrow{color:var(--ink-2)}
+.painel.kpi-fraco .kpi-v{font-size:20px; font-weight:600}
+.painel.kpi-fraco{background:var(--surface-2)}
+.grupo-sec{margin:14px 0 4px; display:flex; align-items:center; gap:10px}
+.grupo-sec h3{font-family:Archivo,sans-serif; font-size:12.5px; font-weight:700;
+  color:var(--ink-2); margin:0; letter-spacing:.005em}
+.grupo-sec .linha{flex:1; height:1px; background:var(--line)}
 .fdrop{position:relative; display:flex; flex-direction:column; gap:4px; flex:1 1 150px; min-width:0; max-width:230px}
 .fdrop.larga{flex:1 1 210px; max-width:300px}
 .fbtn{display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;
@@ -358,6 +380,47 @@ body.menu-fechado .nav{justify-content:center; padding:9px 0}
   display:flex; align-items:center; justify-content:center; flex:0 0 auto;
 }
 .hamb:hover{background:var(--surface-2); color:var(--ink)}
+/* ---------- ajuda contextual ----------
+   Cada painel trazia um parágrafo metodológico fixo embaixo do título. São
+   explicações necessárias, mas não para ler toda vez: viram um botão «?» ao
+   lado do título, que abre o texto por clique, teclado ou toque. O conteúdo é
+   o MESMO — nada foi reescrito nem resumido. Ressalvas que mudam a leitura do
+   número continuam na área principal (classe .fica). */
+.ajuda-b{
+  display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px;
+  margin-left:7px; padding:0; border:1px solid var(--line-strong); border-radius:50%;
+  background:none; color:var(--ink-3); font:inherit; font-size:10.5px; font-weight:700;
+  line-height:1; cursor:pointer; vertical-align:middle; flex:0 0 17px;
+}
+.ajuda-b:hover, .ajuda-b[aria-expanded="true"]{border-color:var(--marca); color:var(--marca)}
+.ajuda-b:focus-visible{outline:2px solid var(--marca); outline-offset:2px}
+.ajuda-txt{
+  margin:0 0 12px; padding:10px 12px; border-left:2px solid var(--marca);
+  background:var(--surface-2); border-radius:0 6px 6px 0;
+  color:var(--ink-2); font-size:12px; line-height:1.5;
+}
+.ajuda-txt[hidden]{display:none}
+
+/* ---------- menu por módulos ----------
+   O menu plano expunha 40 análises ao mesmo tempo. Agora são sete módulos; só o
+   do assunto aberto fica expandido, e o usuário vê onde está sem percorrer tudo.
+   Nenhum data-pg mudou: todas as análises continuam acessíveis e endereçáveis. */
+.navmod{margin-bottom:2px}
+.navmod-t{
+  display:flex; align-items:center; gap:8px; width:100%; text-align:left;
+  background:none; border:0; border-radius:8px; padding:9px 10px; cursor:pointer;
+  font:inherit; font-size:12.5px; font-weight:600; color:var(--ink-2); letter-spacing:.005em;
+}
+.navmod-t:hover{background:var(--surface-2); color:var(--ink)}
+.navmod-t .chev{margin-left:auto; opacity:.55; transition:transform .14s ease}
+.navmod.aberto > .navmod-t{color:var(--ink)}
+.navmod.aberto > .navmod-t .chev{transform:rotate(90deg)}
+.navmod.temativo > .navmod-t{color:var(--marca)}
+.navsub{display:none; padding:2px 0 6px 8px; margin-left:9px; border-left:1px solid var(--line)}
+.navmod.aberto > .navsub{display:block}
+body.menu-fechado .navmod-t > span, body.menu-fechado .navmod-t .chev{display:none}
+body.menu-fechado .navmod-t{justify-content:center; padding:4px 0}
+body.menu-fechado .navsub{display:block; padding:0; margin:0; border:0}
 .navgrupo{
   font-family:"IBM Plex Mono",monospace; font-size:9.5px; letter-spacing:.13em;
   text-transform:uppercase; color:var(--ink-3); padding:14px 10px 5px;
@@ -475,8 +538,8 @@ select.sel{
 .tab-cheia table.tab th:first-child{width:19%}
 .tab-cheia table.tab th:last-child{width:13%}
 .tab th{
-  font-family:"IBM Plex Mono",monospace; font-size:9.5px; letter-spacing:.1em;
-  text-transform:uppercase; color:var(--ink-3); font-weight:500;
+  font-family:"IBM Plex Sans",-apple-system,sans-serif; font-size:11px; letter-spacing:.01em;
+  text-transform:none; color:var(--ink-2); font-weight:600;
   text-align:right; padding:0 8px 7px; white-space:nowrap;
 }
 .tab th:first-child{text-align:left}
@@ -539,8 +602,8 @@ select.sel{
 .slot .barra-prod{padding:0 !important}
 .filtros .fmeta{
   display:flex; align-items:center; gap:11px; margin-left:auto; padding-bottom:2px;
-  font-family:"IBM Plex Mono",monospace; font-size:10px; letter-spacing:.08em;
-  text-transform:uppercase; color:var(--ink-3);
+  font-family:"IBM Plex Sans",-apple-system,sans-serif; font-size:11px; letter-spacing:.01em;
+  text-transform:none; color:var(--ink-2);
 }
 
 /* cabeçalho de painel com controle próprio */
@@ -885,9 +948,11 @@ select.sel.mini{padding:5px 8px; font-size:12px}
 @media (max-width:620px){.g4{grid-template-columns:minmax(0,1fr)}}
 /* a fileira do Panorama geral: fechado, produzido, medido, faturado, recebido */
 .g5{grid-template-columns:repeat(5, minmax(0,1fr))}
-@media (max-width:1400px){.g5{grid-template-columns:repeat(3, minmax(0,1fr))}}
-@media (max-width:820px){.g5{grid-template-columns:repeat(2, minmax(0,1fr))}}
-@media (max-width:620px){.g5{grid-template-columns:minmax(0,1fr)}}
+/* 1400 era cedo demais: num notebook de 1366 a faixa principal quebrava em
+   3+2. Os cinco cabem até 1180; abaixo disso a quebra é planejada. */
+@media (max-width:1180px){.g5{grid-template-columns:repeat(3, minmax(0,1fr))}}
+@media (max-width:860px){.g5{grid-template-columns:repeat(2, minmax(0,1fr))}}
+@media (max-width:560px){.g5{grid-template-columns:minmax(0,1fr)}}
 
 .fin-bar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 14px}
 .fin-bar .seg{flex-wrap:wrap}
@@ -1193,10 +1258,10 @@ body.escolhendo{overflow:hidden}
       </button>
     </div>
     <nav id="menu">
-      <div class="navgrupo">Panorama geral</div>
+      <div class="navmod" data-mod="exec"><button class="navmod-t" type="button" data-abre="exec" aria-expanded="false"><span>Visão executiva</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="panorama-geral"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10h-10V2ZM12 2a10 10 0 0 1 10 10M3 12h4M12 17v4"/></svg><span>Panorama geral</span></button>
       <button class="nav" type="button" data-pg="ciclo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg><span>Ciclo operacional</span></button>
-      <div class="navgrupo">Comercial</div>
+      </div></div><div class="navmod" data-mod="com"><button class="navmod-t" type="button" data-abre="com" aria-expanded="false"><span>Comercial</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="com-consultas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16l3-6 4 3 4-7"/></svg><span>Consultas recebidas</span></button>
       <button class="nav" type="button" data-pg="com-equivalentes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M5 7h14M5 17h9"/></svg><span>Consultas equivalentes</span></button>
       <button class="nav" type="button" data-pg="com-propostas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4zM16 4v4h4M8 13h8M8 17h5"/></svg><span>Propostas enviadas</span></button>
@@ -1208,7 +1273,7 @@ body.escolhendo{overflow:hidden}
       <button class="nav" type="button" data-pg="com-modalidade"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5v8H3zM10 3h4v18h-4zM16 9h5v12h-5z"/></svg><span>Contratos por modalidade</span></button>
       <button class="nav" type="button" data-pg="com-fechado"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Contratos fechados</span></button>
       <button class="nav" type="button" data-pg="com-orcfech"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 12m-4 0a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 12h.01"/></svg><span>Metas</span></button>
-      <div class="navgrupo">Produção</div>
+      </div></div><div class="navmod" data-mod="prod"><button class="navmod-t" type="button" data-abre="prod" aria-expanded="false"><span>Produção</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="visao"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg><span>Visão geral</span></button>
       <button class="nav" type="button" data-pg="diaria"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h4V10H3v10Zm7 0h4V4h-4v16Zm7 0h4v-7h-4v7Z"/></svg><span>Produção diária</span></button>
       <button class="nav" type="button" data-pg="capacidade"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9V3Z"/></svg><span>Capacidade produtiva</span></button>
@@ -1216,7 +1281,7 @@ body.escolhendo{overflow:hidden}
       <button class="nav" type="button" data-pg="ensaios"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v6l-5 9a2 2 0 0 0 1.7 3h12.6a2 2 0 0 0 1.7-3l-5-9V3M8 3h8"/></svg><span>Ensaios e preço médio</span></button>
       <button class="nav" type="button" data-pg="orcado"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 15l4-5 3 3 5-7"/></svg><span>Orçado x realizado</span></button>
       <button class="nav" type="button" data-pg="anual"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg><span>Comparativo anual</span></button>
-      <div class="navgrupo">Financeiro</div>
+      </div></div><div class="navmod" data-mod="fin"><button class="navmod-t" type="button" data-abre="fin" aria-expanded="false"><span>Financeiro</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="fin-visao"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg><span>Visão geral</span></button>
       <button class="nav" type="button" data-pg="fin-medicoes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v4H4zM4 12h16v8H4zM8 12v8M16 12v8"/></svg><span>Medições enviadas</span></button>
       <button class="nav" type="button" data-pg="fin-fatura"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM15 2v5h5M9 13h6M9 17h6"/></svg><span>Faturamentos realizados</span></button>
@@ -1229,18 +1294,18 @@ body.escolhendo{overflow:hidden}
       <button class="nav" type="button" data-pg="fin-desconto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5 5 19M6.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM17.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg><span>Desconto e mix</span></button>
       <button class="nav" type="button" data-pg="fin-comp"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h4V10H3v10Zm7 0h4V4h-4v16Zm7 0h4v-7h-4v7Z"/></svg><span>Comparativos</span></button>
       <button class="nav" type="button" data-pg="fin-meta"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M21 7h-5m5 0v5"/></svg><span>Meta acumulada</span></button>
-      <div class="navgrupo">Margem de obra</div>
+      </div></div><div class="navmod" data-mod="marg"><button class="navmod-t" type="button" data-abre="marg" aria-expanded="false"><span>Margem de obra</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="premargem"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 14l4-4 3 3 5-6"/><circle cx="7" cy="14" r="1.6"/></svg><span>Pré-margem</span></button>
       <button class="nav" type="button" data-pg="margem-teorica"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16l3.5-4 3 2.5L20 8"/></svg><span>Margem teórica</span></button>
       <button class="nav" type="button" data-pg="margem-real"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9h9Z"/></svg><span>Margem real</span><span class="cad aviso" title="Em construção">&#9888;&#65039;</span></button>
       <button class="nav" type="button" data-pg="margem-comp"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v16M15 4v16M4 9h16M4 15h16"/></svg><span>Comparativo teórico e real</span><span class="cad aviso" title="Em construção">&#9888;&#65039;</span></button>
-      <div class="navgrupo">Pessoas</div>
+      </div></div><div class="navmod" data-mod="pes"><button class="navmod-t" type="button" data-abre="pes" aria-expanded="false"><span>Pessoas</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="fotos"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Fotos da equipe</span></button>
       <button class="nav" type="button" data-pg="gratificacao"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10V7a6 6 0 1 1 12 0v3M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z"/></svg><span>Gratificação</span><span class="cad" title="Acesso restrito">&#128274;</span></button>
-      <div class="navgrupo">Sistema</div>
+      </div></div><div class="navmod" data-mod="adm"><button class="navmod-t" type="button" data-abre="adm" aria-expanded="false"><span>Administração</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="dados"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4M8 13h8M8 17h5"/></svg><span>Atualização de dados</span></button>
       <button class="nav" type="button" data-pg="usuarios"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg><span>Usuários e permissões</span></button>
-    </nav>
+    </div></div></nav>
     <div class="quem-sou" id="quem-sou"></div>
         <button class="sair" id="btn-sair" type="button" title="Sair da plataforma">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -2268,6 +2333,7 @@ body.escolhendo{overflow:hidden}
       </div></div>
       <div class="filtros fin-bar" data-finbar="panorama-geral"></div>
       <div class="grade g5" id="pn-kpis"></div>
+      <div class="grupo-sec"><h3>Adiantamentos</h3><div class="linha"></div></div>
       <div class="grade g3" id="pn-alertas"></div>
       <div class="painel" id="pn-contrato" hidden>
         <h2>Do contrato ao faturamento</h2>
@@ -3870,12 +3936,22 @@ function gGrupos(grupos, series, o){
     const apaga = sel && !o.selecao.has(g.chave) ? ' opacity=".28"' : "";
     if(g.chave) s += `<g class="clicavel" data-sel="${esc(String(g.chave))}"${apaga}>`;
     else if(apaga) s += `<g${apaga}>`;
+    /* Rotulo seletivo e na horizontal. Antes todo valor era escrito em pe, o que
+       e desconfortavel de ler e foi apontado na revisao. Agora escrevemos so o
+       MAIOR valor do grupo, deitado, e apenas quando couber na largura do grupo.
+       Nenhum valor se perde: todos continuam no rotulo de passar o mouse. */
+    let jMax = -1, vMax = 0;
+    g.vals.forEach((v, j) => { if(v > vMax){ vMax = v; jMax = j; } });
+    const txtMax = jMax >= 0 ? String(g.txts[jMax]) : "";
+    const cabe = txtMax && txtMax.length * 5.4 <= gw + gap * 0.8;
     g.vals.forEach((v, j) => {
       const x = x0 + j*(bw+dentro);
       const a = Math.max(v / max * alt, v > 0 ? 2 : 0), y = topo + alt - a;
       s += `<g><title>${esc(g.rot)} · ${esc(series[j].nome)}: ${esc(g.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" rx="2.5" fill="${series[j].cor}"></rect>`
-         + (v > 0 ? `<text class="eixo2" x="${x+bw/2}" y="${y-6}" transform="rotate(-90 ${x+bw/2} ${y-6})" style="text-anchor:start">${esc(g.txts[j])}</text>` : "")
+         + (v > 0 && j === jMax && cabe
+             ? `<text class="eixo2" x="${x0 + gw/2}" y="${y-5}" style="text-anchor:middle">${esc(g.txts[j])}</text>`
+             : "")
          + `</g>`;
     });
     /* a pílula embaixo do grupo: ou o desvio, ou um texto que quem chamou definiu */
@@ -4116,11 +4192,11 @@ const legenda = itens => `<div class="legenda">` + itens.map(i =>
 /* o quarto argumento é opcional: {sel, ativo} transforma o cartão em botão de filtro.
    Sem ele, o cartão sai exatamente como sempre saiu. */
 const kpi = (rot, val, sub, o) =>
-  `<div class="painel${o && o.sel !== undefined ? " kpiclic" + (o.ativo ? " ativo" : "") : ""}"${
+  `<div class="painel${o && o.sel !== undefined ? " kpiclic" + (o.ativo ? " ativo" : "") : ""}${
+      o && o.forte ? " kpi-forte" : ""}${o && o.fraco ? " kpi-fraco" : ""}"${
       o && o.sel !== undefined ? ` data-kpi="${esc(String(o.sel))}" role="button" tabindex="0"` : ""
-    }><div style="font-family:'IBM Plex Mono',monospace; font-size:9.5px;
-    letter-spacing:.13em; text-transform:uppercase; color:var(--ink-3)">${esc(rot)}</div>
-   <div style="font-family:Archivo,sans-serif; font-size:25px; font-weight:700; letter-spacing:-.02em; margin:5px 0 3px">${val}</div>
+    }><div class="kpi-rot">${esc(rot)}</div>
+   <div class="kpi-v" style="font-family:Archivo,sans-serif; font-size:25px; font-weight:700; letter-spacing:-.02em; margin:5px 0 3px">${val}</div>
    <div style="font-size:11.5px; color:var(--ink-3)">${sub || ""}</div></div>`;
 
 /* o quarto argumento é opcional: {cru0:true} deixa a primeira coluna passar
@@ -5230,6 +5306,18 @@ function atualizar(){
   marcarExpansiveis();
 }
 
+/* clique no título do módulo: abre e fecha sem trocar de página */
+document.addEventListener("click", ev => {
+  const t = ev.target.closest(".navmod-t");
+  if(!t) return;
+  const m = t.closest(".navmod"), abrir = !m.classList.contains("aberto");
+  document.querySelectorAll(".navmod").forEach(x => {
+    x.classList.toggle("aberto", x === m && abrir);
+    const b = x.querySelector(".navmod-t");
+    if(b) b.setAttribute("aria-expanded", String(x === m && abrir));
+  });
+});
+
 function vaiPara(id){
   paginaAtual = id;
   if(PAGINAS[id]){
@@ -5240,12 +5328,24 @@ function vaiPara(id){
   }
   document.querySelectorAll(".pagina").forEach(p => p.classList.toggle("ativa", p.id === "pg-" + id));
   document.querySelectorAll(".nav").forEach(n => n.classList.toggle("ativo", n.dataset.pg === id));
+  /* abre o módulo da página aberta e fecha os outros: o menu mostra o contexto
+     em vez da lista inteira. Quem estiver com outro módulo aberto à mão perde
+     só um clique, e ganha um menu de sete linhas. */
+  const botao = document.querySelector(`.nav[data-pg="${id}"]`);
+  const mod = botao && botao.closest(".navmod");
+  document.querySelectorAll(".navmod").forEach(m => {
+    m.classList.toggle("temativo", m === mod);
+    m.classList.toggle("aberto", m === mod);
+    const t = m.querySelector(".navmod-t");
+    if(t) t.setAttribute("aria-expanded", String(m === mod));
+  });
   const pg = el("pg-" + id), barra = el("barra-prod"), slot = pg && pg.querySelector("[data-slot]");
   if(slot){ slot.appendChild(barra); barra.hidden = false; }
   else barra.hidden = true;
   const f = PAGINAS[id];
   if(f) f();
   marcarExpansiveis();
+  dobraExplicacoes();
   window.scrollTo(0, 0);
 }
 
@@ -5288,6 +5388,42 @@ el("menu-toggle").addEventListener("click", () => {
 const ICO_LUPA = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
   + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
   + '<path d="M15 3h6v6M9 21H3v-6M21 3l-8 8M3 21l8-8"/></svg>';
+
+/* Dobra os parágrafos metodológicos fixos num botão «?» ao lado do título.
+   Só mexe em parágrafo ESTÁTICO (sem id): os que o código preenche com números
+   — contagens, ressalvas calculadas, avisos de recorte — têm id e continuam
+   visíveis, porque é neles que mora a diferença metodológica entre os blocos.
+   Idempotente: roda a cada troca de página sem duplicar nada. */
+let ajudaN = 0;
+function dobraExplicacoes(){
+  document.querySelectorAll("main .painel, main .cab").forEach(box => {
+    /* Atualização de dados é a exceção: ali o texto é instrução de importação,
+       não explicação de indicador. Esconder atrás de «?» atrapalharia quem sobe
+       as planilhas. */
+    if(box.closest("#pg-dados")) return;
+    const h = box.querySelector(":scope > h2, :scope > h1, :scope > .painel-cab h2, :scope > div > h1");
+    if(!h || h.dataset.ajuda) return;
+    const alvo = h.closest("div") === box ? h : h;
+    let pr = alvo.nextElementSibling;
+    if(!pr || pr.tagName !== "P") { h.dataset.ajuda = "0"; return; }
+    if(pr.id || pr.classList.contains("fica")){ h.dataset.ajuda = "0"; return; }
+    const id = "ajuda-" + (++ajudaN);
+    h.dataset.ajuda = id;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "ajuda-b"; b.textContent = "?";
+    b.setAttribute("aria-expanded", "false");
+    b.setAttribute("aria-controls", id);
+    b.title = "Como este número é calculado";
+    b.setAttribute("aria-label", "Como este número é calculado");
+    h.appendChild(b);
+    pr.classList.add("ajuda-txt"); pr.id = id; pr.hidden = true;
+    b.onclick = () => {
+      const abrir = pr.hidden;
+      pr.hidden = !abrir;
+      b.setAttribute("aria-expanded", String(abrir));
+    };
+  });
+}
 
 function marcarExpansiveis(){
   document.querySelectorAll("main .painel").forEach(box => {
@@ -9626,7 +9762,7 @@ function pgPanoramaGeral(){
 
   /* os cartões são do PERÍODO — são eles que batem com as outras telas */
   /* os cartões são botões: clicar recorta a tabela pelas obras daquele estágio */
-  const bt = (id, rot, val, sub) => kpi(rot, val, sub, {sel: id, ativo: PN_SEL === id});
+  const bt = (id, rot, val, sub) => kpi(rot, val, sub, {sel: id, ativo: PN_SEL === id, forte: true});
   /* O comercial abre a fileira: é o começo da esteira — fechamos, produzimos,
      medimos, faturamos, recebemos. Vem do pacote do comercial, pela data de
      FECHAMENTO do contrato, e não é clicável porque o filtro de obra desta tela
@@ -9644,11 +9780,12 @@ function pgPanoramaGeral(){
   const obrasFiltro = dimAtiva ? new Set(semData.map(e => e.ob)) : null;
   const fc = (API && API.temDados()) ? API.fechado(noDia, obrasFiltro) : null;
   el("pn-kpis").innerHTML =
-      (fc ? kpi("Fechado", rs(fc.valor),
+      (fc ? kpi("Fechado", rs(fc.valor), /* o primeiro da faixa principal */
               `${nf(fc.contratos)} contratos no período`
               + (dimAtiva ? ` \u00b7 s\u00f3 as obras do filtro` : "")
-              + (dimAtiva && fc.semObra ? ` \u00b7 ${nf(fc.semObra)} sem n\u00ba de obra ficaram de fora` : ""))
-          : kpi("Fechado", "—", "sem dados do comercial no servidor"))
+              + (dimAtiva && fc.semObra ? ` \u00b7 ${nf(fc.semObra)} sem n\u00ba de obra ficaram de fora` : ""),
+              {forte: true})
+          : kpi("Fechado", "—", "sem dados do comercial no servidor", {forte: true}))
     + bt("prod", "Produzido", rs(totPer.prod), "receita dos serviços executados no período")
     + bt("med", "Medido", rs(totPer.med), "valor revisado, na data da revisão")
     + bt("fat", "Faturado", rs(totPer.fat), "valor aprovado, na data da nota")
@@ -9782,9 +9919,13 @@ function pgPanoramaGeral(){
   const obrasCoRec = new Set(coorte.filter(l => l.data_recebimento).map(l => obraBase(l.obra)));
   /* os dois alertas de obra (produzido sem medição e medido sem produção) saíram
      a pedido; a coluna Medido ÷ Produzido da tabela abaixo mostra o mesmo. */
+  /* adiantamento é outra natureza: não é produção medida, é cobrança antecipada.
+     Fica num agrupamento secundário e identificado, com peso visual menor que a
+     faixa principal, para não ser lido como mais um estágio da esteira. */
   el("pn-alertas").innerHTML =
-      bt("adiant", "Faturado de adiantamento", rs(vAdiant),
-          `${nf(adiant.length)} medições de adiantamento já faturadas no período · ${rs(adiantPago)} já recebido`);
+      kpi("Faturado de adiantamento", rs(vAdiant),
+          `${nf(adiant.length)} medições de adiantamento já faturadas no período · ${rs(adiantPago)} já recebido`,
+          {sel: "adiant", ativo: PN_SEL === "adiant", fraco: true});
 
   /* liga os sete cartões uma vez só; clicar de novo no mesmo devolve tudo */
   for(const alvo of ["pn-kpis", "pn-alertas"]){
