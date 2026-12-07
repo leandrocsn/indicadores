@@ -455,6 +455,14 @@ select.sel{
 .tab{width:100%; border-collapse:collapse; font-size:12.5px}
 /* tabela que precisa caber na largura da tela sem arrastar de lado:
    as colunas dividem o espaço e o texto quebra em vez de empurrar. */
+/* tabela com muitas colunas: fonte e respiro menores, para caber numa tela só */
+.tab-compacta table.tab th, .tab-compacta table.tab td{font-size:10.5px; padding:4px 6px}
+/* o cabeçalho pode quebrar em duas linhas: é o que faz as catorze colunas caberem */
+.tab-compacta table.tab th{white-space:normal; line-height:1.3; max-width:76px;
+  letter-spacing:.04em; overflow-wrap:anywhere}
+.tab-compacta table.tab td:first-child{font-weight:600}
+.tab-compacta .cli-cur{display:inline-block; max-width:135px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom}
 .tab-cheia table.tab{table-layout:fixed}
 .tab-cheia table.tab th, .tab-cheia table.tab td{white-space:normal; overflow-wrap:anywhere}
 .tab-cheia table.tab th:first-child{width:19%}
@@ -2316,7 +2324,7 @@ body.escolhendo{overflow:hidden}
         <h2>Medição a medição</h2>
         <p>Da mais demorada para a mais rápida, pelo ciclo inteiro. As etapas sem data
            ainda aparecem com um traço — é medição que não fechou o ciclo.</p>
-        <div class="rolagem" id="ci-tab"></div>
+        <div class="rolagem-x rolagem-y" id="ci-tab" style="max-height:560px"></div>
       </div>
     </div>
   </section>
@@ -9783,14 +9791,19 @@ const ETAPAS = [
    de: l => l.dia_fim, ate: l => l.data_envio},
   {id:"apr",  nome:"Envio \u2192 aprova\u00e7\u00e3o", cor:"var(--s1)",
    de: l => l.data_envio, ate: l => l.data_aprovacao},
+  /* este pedaço deveria ser sempre zero: a nota sai no dia da aprovação. Está
+     aqui para PROVAR isso — se algum dia der diferente de zero, há um trecho do
+     ciclo que ninguém estava enxergando. */
+  {id:"nf",   nome:"Aprova\u00e7\u00e3o \u2192 nota", cor:"#0f9bb5",
+   de: l => l.data_aprovacao, ate: l => l.data_nf},
   {id:"rec",  nome:"Nota \u2192 recebimento", cor:"var(--s3)",
    de: l => l.data_nf, ate: l => l.data_recebimento},
 ];
 /* o ciclo inteiro, da primeira picareta ao dinheiro na conta */
-const CICLO_TOT = {id:"tot", nome:"Ciclo inteiro: in\u00edcio do servi\u00e7o \u2192 recebimento",
+const CICLO_TOT = {id:"tot", nome:"Ciclo da opera\u00e7\u00e3o: in\u00edcio do servi\u00e7o \u2192 recebimento",
    de: l => l.dia_ini, ate: l => l.data_recebimento};
 /* e o ciclo de ponta a ponta, contando desde a assinatura do contrato */
-const CICLO_COM = {id:"com", nome:"Do fechamento ao recebimento",
+const CICLO_COM = {id:"com", nome:"Ciclo completo: fechamento \u2192 recebimento",
    de: l => FECH_OBRA.get(obraBase(l.obra)) || "", ate: l => l.data_recebimento};
 
 /* data de fechamento do contrato de cada obra, pelo comercial. Monta uma vez. */
@@ -9806,11 +9819,23 @@ const FECH_OBRA = {
   },
 };
 
+/* Uma etapa só é medida quando as DUAS pontas têm data. Faltando uma, a linha é
+   descartada daquela etapa — nunca entra como zero, que baixaria a média de
+   mentira. Por isso cada cartão tem o seu próprio número de casos, e o cartão
+   diz quantas ficaram de fora. */
 const umDia = (l, c) => { const a = c.de(l), b = c.ate(l);
   return (a && b && b >= a) ? dias(a, b) : null; };
+/* o percentil 90: o prazo que cobre 9 de cada 10 casos. É com ele que se assume
+   compromisso sem levar susto — a mediana cobre só metade. */
+const p90de = xs => {
+  if(!xs.length) return null;
+  const a = xs.slice().sort((x, y) => x - y);
+  return a[Math.min(a.length - 1, Math.ceil(a.length * 0.9) - 1)];
+};
 const medianaDe = (rows, c) => {
   const xs = rows.map(l => umDia(l, c)).filter(v => v !== null);
-  return {n: xs.length, med: xs.length ? mediana(xs) : null,
+  return {n: xs.length, fora: rows.length - xs.length,
+          med: xs.length ? mediana(xs) : null, p90: p90de(xs),
           mea: xs.length ? xs.reduce((a,v) => a+v, 0)/xs.length : 0};
 };
 
@@ -9845,8 +9870,10 @@ function pgCiclo(){
   const cartao = c => {
     const x = medianaDe(base, c);
     return kpi(c.nome, x.med === null ? "\u2014" : nf(x.med) + (x.med === 1 ? " dia" : " dias"),
-      x.n ? `mediana de ${nf(x.n)} ${x.n === 1 ? "caso" : "casos"} \u00b7 m\u00e9dia ${nf(x.mea,1)} dias`
-          : "sem caso com as duas datas");
+      x.n ? `${nf(x.n)} ${x.n === 1 ? "caso" : "casos"} \u00b7 m\u00e9dia ${nf(x.mea,1)}`
+            + ` \u00b7 p90 ${nf(x.p90)} dias`
+            + (x.fora ? ` \u00b7 ${nf(x.fora)} sem data` : "")
+          : `sem caso com as duas datas${base.length ? ` \u00b7 ${nf(base.length)} ainda em aberto` : ""}`);
   };
   el("ci-kpis").innerHTML = ETAPAS.map(cartao).join("")
     + cartao(CICLO_TOT) + cartao(CICLO_COM);
@@ -9879,22 +9906,37 @@ function pgCiclo(){
     .map(l => ({l, tot: umDia(l, CICLO_TOT)}))
     .sort((a, b) => (b.tot === null ? -1 : b.tot) - (a.tot === null ? -1 : a.tot));
   const dCel = (l, c) => { const d = umDia(l, c); return d === null ? "\u2014" : nf(d); };
+  /* data curta, dd/mm/aa: com catorze colunas, quatro dígitos de ano custam caro */
+  const d2 = d => d ? brData(d).replace(/(\d{2})(\d{2})$/, "$2") : "\u2014";
+  /* nomes curtos no cabeçalho das etapas, para a tabela caber numa tela só.
+     O nome inteiro está nos cartões logo acima. */
+  const CURTO = {fech:"Fech \u2192 in\u00edcio", exec:"In\u00edcio \u2192 fim", env:"Fim \u2192 envio",
+                 apr:"Envio \u2192 aprova\u00e7\u00e3o", nf:"Aprov. \u2192 nota",
+                 rec:"Nota \u2192 receb."};
   /* a tabela mostra no máximo 300 linhas: além disso ela trava a tela e ninguém
      lê mesmo. O rodapé continua somando o recorte inteiro. */
   const TETO = 300, cortou = lista.length > TETO, mostra = lista.slice(0, TETO);
+  /* a etapa «aprovação → nota» só ganha coluna na tabela se tiver algo a contar:
+     dando zero, ela não gasta largura e a tabela continua cabendo numa tela. */
+  const ETAPAS_TAB = ETAPAS.filter(c => c.id !== "nf" || medianaDe(base, c).med);
+  const medFoot = c => { const y = medianaDe(lista.map(x => x.l), c);
+    return y.med === null ? "\u2014" : nf(y.med); };
   el("ci-tab").innerHTML = (cortou
     ? `<p class="hint" style="margin:0 0 8px">Mostrando as ${nf(TETO)} medi\u00e7\u00f5es mais demoradas,
          de ${nf(lista.length)} no recorte. A mediana do rodap\u00e9 \u00e9 de todas.</p>` : "")
-    + tabela(
-    ["Obra", "Cliente", "Servi\u00e7o", "Fim do servi\u00e7o", ...ETAPAS.map(c => c.nome), "Ciclo inteiro"],
-    mostra.map(x => [x.l.obra || "\u2014", esc(cliDe(x.l)), esc(x.l.servico || ""),
-      brData(x.l.dia_fim), ...ETAPAS.map(c => dCel(x.l, c)),
+    + `<div class="tab-compacta">` + tabela(
+    ["Obra", "Cliente", "Servi\u00e7o", "Contrato", "In\u00edcio", "Fim", "Nota fiscal", "Recebido",
+     ...ETAPAS_TAB.map(c => CURTO[c.id]), "Ciclo"],
+    mostra.map(x => [x.l.obra || "\u2014",
+      `<span class="cli-cur" title="${esc(cliDe(x.l))}">${esc(cliDe(x.l))}</span>`,
+      esc(x.l.servico || ""),
+      d2(FECH_OBRA.get(obraBase(x.l.obra)) || ""), d2(x.l.dia_ini), d2(x.l.dia_fim),
+      d2(x.l.data_nf), d2(x.l.data_recebimento),
+      ...ETAPAS_TAB.map(c => dCel(x.l, c)),
       x.tot === null ? "\u2014" : nf(x.tot)]),
-    lista.length ? [`${nf(lista.length)} medi\u00e7\u00f5es`, "", "", "mediana",
-      ...ETAPAS.map(c => { const y = medianaDe(lista.map(x => x.l), c);
-        return y.med === null ? "\u2014" : nf(y.med); }),
-      (() => { const y = medianaDe(lista.map(x => x.l), CICLO_TOT);
-        return y.med === null ? "\u2014" : nf(y.med); })()] : null);
+    lista.length ? [`${nf(lista.length)} medi\u00e7\u00f5es`, "", "", "", "", "", "", "mediana",
+      ...ETAPAS_TAB.map(medFoot), medFoot(CICLO_TOT)] : null)
+    + `</div>`;
 }
 
 /* ============================================================
