@@ -466,6 +466,8 @@ select.sel{
 .tab-compacta table.tab th{white-space:normal; line-height:1.3; max-width:76px;
   letter-spacing:.04em; overflow-wrap:anywhere}
 .tab-compacta table.tab td:first-child{font-weight:600}
+/* segunda coluna de texto (cliente): à esquerda, como a primeira */
+.tab-txt2 table.tab th:nth-child(2), .tab-txt2 table.tab td:nth-child(2){text-align:left}
 .tab-compacta .cli-cur{display:inline-block; max-width:135px; overflow:hidden;
   text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom}
 .tab-cheia table.tab{table-layout:fixed}
@@ -2273,7 +2275,7 @@ body.escolhendo{overflow:hidden}
         <div class="grade g4" id="pn-contrato-k"></div>
       </div>
       <div class="painel" id="pn-parado" hidden>
-        <h2>Fechado e ainda n\u00e3o come\u00e7ou</h2>
+        <h2>Fechado e ainda não começou</h2>
         <p id="pn-parado-p"></p>
         <div class="rolagem-x rolagem-y" id="pn-parado-t" style="max-height:420px"></div>
       </div>
@@ -5492,6 +5494,17 @@ window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
   const comoNum = t => {
     if(!t || t === "\u2014" || t === "-") return null;
     const m = t.replace(/\s/g, "");
+    /* data brasileira vem ANTES do caminho numérico: «29/10/26» caía no
+       parseFloat e virava 29, então a coluna ordenava pelo dia do mês.
+       Vira aaaammdd, que compara certo. Serve para dd/mm/aa, dd/mm/aaaa e
+       mm/aaaa (que algumas tabelas usam no lugar do dia). */
+    const dia = /^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/.exec(m);
+    if(dia){
+      const ano = dia[3].length === 2 ? "20" + dia[3] : dia[3];
+      return +(ano + dia[2] + dia[1]);
+    }
+    const mes = /^(\d{2})\/(\d{4})$/.exec(m);
+    if(mes) return +(mes[2] + mes[1] + "00");
     const mult = /k$/i.test(m) ? 1e3 : /m$/i.test(m) ? 1e6 : 1;
     const limpo = m.replace(/r\$/i, "").replace(/[km%]$/i, "").replace(/\./g, "").replace(",", ".");
     const v = parseFloat(limpo);
@@ -7857,9 +7870,14 @@ function pgComMetas(){
    FECHAMENTO do contrato — a mesma régua das telas do comercial. */
 window.COM_API = {
   temDados: () => TEM,
-  fechado(no){
-    const f = L.filter(r => r[DFE] && ehFechado(r) && (!no || no(r[DFE])));
-    return {valor: soma(f, r => N(r[VFEC])), contratos: f.length};
+  /* obras: um Set de números de obra, ou null para a carteira inteira. Com o
+     conjunto, contrato sem número de obra lançado no comercial fica de fora —
+     por isso devolvemos também quantos são, para a tela poder avisar. */
+  fechado(no, obras){
+    const dentro = L.filter(r => r[DFE] && ehFechado(r) && (!no || no(r[DFE])));
+    const f = obras ? dentro.filter(r => obras.has(obraCom(r))) : dentro;
+    return {valor: soma(f, r => N(r[VFEC])), contratos: f.length,
+            semObra: obras ? dentro.filter(r => !obraCom(r)).length : 0};
   },
   /* o contrato fechado de cada obra, pelo número que agora vem na base do
      comercial. Sem a coluna, o mapa sai vazio e quem chama não mostra nada. */
@@ -9614,9 +9632,21 @@ function pgPanoramaGeral(){
      é da produção e das medições, não da carteira comercial. */
   const noDia = d => !inst.atual().datas.size || (!!d && inst.atual().datas.has(d));
   const API = window.COM_API;
-  const fc = (API && API.temDados()) ? API.fechado(noDia) : null;
+  /* Com um filtro de cliente, obra, equipamento ou serviço ligado, o cartão
+     «Fechado» ficava parado no total da empresa enquanto todos os outros
+     encolhiam. Agora ele segue o filtro: a carteira é recortada pelas OBRAS que
+     sobraram no recorte — o número da obra é o que liga as duas bases, já que o
+     nome do cliente é escrito de um jeito na produção e de outro no comercial.
+     Sem filtro nenhum, continua sendo a carteira inteira do período. */
+  const Fp = inst.atual();
+  const dimAtiva = Object.keys(DIM_PAN).some(k => Fp[k] && Fp[k].size);
+  const obrasFiltro = dimAtiva ? new Set(semData.map(e => e.ob)) : null;
+  const fc = (API && API.temDados()) ? API.fechado(noDia, obrasFiltro) : null;
   el("pn-kpis").innerHTML =
-      (fc ? kpi("Fechado", rs(fc.valor), `${nf(fc.contratos)} contratos no período`)
+      (fc ? kpi("Fechado", rs(fc.valor),
+              `${nf(fc.contratos)} contratos no período`
+              + (dimAtiva ? ` \u00b7 s\u00f3 as obras do filtro` : "")
+              + (dimAtiva && fc.semObra ? ` \u00b7 ${nf(fc.semObra)} sem n\u00ba de obra ficaram de fora` : ""))
           : kpi("Fechado", "—", "sem dados do comercial no servidor"))
     + bt("prod", "Produzido", rs(totPer.prod), "receita dos serviços executados no período")
     + bt("med", "Medido", rs(totPer.med), "valor revisado, na data da revisão")
@@ -9691,11 +9721,11 @@ function pgPanoramaGeral(){
         + `parada. Elas n\u00e3o aparecem nos cart\u00f5es nem no filtro de obra acima justamente `
         + `por n\u00e3o terem movimento \u2014 este painel \u00e9 o \u00fanico lugar onde elas s\u00e3o vis\u00edveis. `
         + `O recorte aqui \u00e9 pelo <b>m\u00eas de fechamento</b> do contrato.`;
-      el("pn-parado-t").innerHTML = tabela(
+      el("pn-parado-t").innerHTML = `<div class="tab-txt2">` + tabela(
         ["N\u00ba da obra", "Cliente", "Valor fechado", "Fechamento", "Dias parada"],
         parados.map(x => [x.ob, esc(x.cli), rsC(x.v), x.de ? brData(x.de) : "\u2014",
           x.dias === null ? "\u2014" : nf(x.dias)]),
-        [`Total \u00b7 ${nf(parados.length)} obras`, "", rsC(vPar), "", ""]);
+        [`Total \u00b7 ${nf(parados.length)} obras`, "", rsC(vPar), "", ""]) + `</div>`;
     }
   }
 
@@ -9942,7 +9972,7 @@ function pgCiclo(){
   el("ci-tab").innerHTML = (cortou
     ? `<p class="hint" style="margin:0 0 8px">Mostrando as ${nf(TETO)} medi\u00e7\u00f5es mais demoradas,
          de ${nf(lista.length)} no recorte. A mediana do rodap\u00e9 \u00e9 de todas.</p>` : "")
-    + `<div class="tab-compacta">` + tabela(
+    + `<div class="tab-compacta tab-txt2">` + tabela(
     ["Obra", "Cliente", "Servi\u00e7o", "Contrato", "In\u00edcio", "Fim", "Nota fiscal", "Recebido",
      ...ETAPAS_TAB.map(c => CURTO[c.id]), "Ciclo"],
     mostra.map(x => [x.l.obra || "\u2014",
