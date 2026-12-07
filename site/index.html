@@ -2291,10 +2291,17 @@ body.escolhendo{overflow:hidden}
 
   <section class="pagina" id="pg-ciclo">
     <div class="wrap">
-      <div class="cab"><div>
-        <h1>Ciclo operacional</h1>
-        <p id="ci-sub"></p>
-      </div></div>
+      <div class="cab">
+        <div>
+          <h1>Ciclo operacional</h1>
+          <p id="ci-sub"></p>
+        </div>
+        <div class="seg" id="ci-tipo">
+          <button type="button" data-v="serv" class="on">Só serviço</button>
+          <button type="button" data-v="adi">Só adiantamento</button>
+          <button type="button" data-v="tudo">Todas</button>
+        </div>
+      </div>
       <div class="filtros fin-bar" data-finbar="ciclo"></div>
       <div class="grade g3" id="ci-kpis"></div>
       <div class="painel">
@@ -9624,17 +9631,21 @@ function pgPanoramaGeral(){
       const feito = comCon.reduce((a, o) => a + o.prod, 0);
       const dif = fech - feito;
       const semCon = obras.length - comCon.length;
-      el("pn-contrato-p").innerHTML = `O contrato fechado com o cliente contra o que a obra `
-        + `já produziu, somando a obra inteira. ${nf(comCon.length)} `
+      el("pn-contrato-p").innerHTML = `Aqui a conta é por OBRA, não por data de assinatura: `
+        + `para cada obra que teve movimento no recorte, o contrato <b>inteiro</b> dela — `
+        + `inclusive se foi assinado antes do período — contra tudo que ela já produziu. `
+        + `Por isso este valor <b>não bate com o cartão «Fechado» acima</b>, que conta só os `
+        + `contratos assinados dentro do recorte. ${nf(comCon.length)} `
         + `${comCon.length === 1 ? "obra do recorte tem" : "obras do recorte têm"} contrato `
         + `localizado no comercial${semCon ? `; ${nf(semCon)} ficaram de fora por não ter `
         + `o número da obra lançado lá` : ""}.`;
       el("pn-contrato-k").innerHTML =
-          kpi("Fechado com o cliente", rs(fech), `${nf(comCon.length)} obras`)
-        + kpi("Já produzido", rs(feito), "receita dos serviços executados")
+          kpi("Contratos destas obras", rs(fech),
+              `${nf(comCon.length)} obras \u00b7 contrato inteiro, de qualquer data`)
+        + kpi("Já produzido", rs(feito), "destas obras, desde o começo delas")
         + kpi(dif >= 0 ? "Falta produzir" : "Produzido acima do contrato", rs(Math.abs(dif)),
               dif >= 0 ? "do que foi contratado" : "aditivos ou serviço além do previsto")
-        + kpi("Do contrato já produzido", fech ? pct1(feito/fech) : "—", "quanto do fechado virou serviço");
+        + kpi("Do contrato já produzido", fech ? pct1(feito/fech) : "—", "quanto do contratado virou serviço");
     }
   }
 
@@ -9778,6 +9789,9 @@ const ETAPAS = [
 /* o ciclo inteiro, da primeira picareta ao dinheiro na conta */
 const CICLO_TOT = {id:"tot", nome:"Ciclo inteiro: in\u00edcio do servi\u00e7o \u2192 recebimento",
    de: l => l.dia_ini, ate: l => l.data_recebimento};
+/* e o ciclo de ponta a ponta, contando desde a assinatura do contrato */
+const CICLO_COM = {id:"com", nome:"Do fechamento ao recebimento",
+   de: l => FECH_OBRA.get(obraBase(l.obra)) || "", ate: l => l.data_recebimento};
 
 /* data de fechamento do contrato de cada obra, pelo comercial. Monta uma vez. */
 let FECH_OBRA_C = null;
@@ -9800,17 +9814,33 @@ const medianaDe = (rows, c) => {
           mea: xs.length ? xs.reduce((a,v) => a+v, 0)/xs.length : 0};
 };
 
+/* medição de adiantamento é faturada ANTES de o serviço existir: as datas de
+   execução dela não medem execução nenhuma, e como ela costuma ser aprovada e
+   paga rápido, puxa o ciclo inteiro para baixo. Por isso a tela abre só com as
+   medições de serviço, e o corte fica à vista. */
+let ciTipo = "serv";
+const CI_ROT = {serv: "s\u00f3 medi\u00e7\u00f5es de servi\u00e7o",
+                adi:  "s\u00f3 adiantamentos", tudo: "servi\u00e7o e adiantamento juntos"};
+
 function pgCiclo(){
   const pg = "ciclo";
   barra(pg, "dia_fim");
   const {rows, no, anos} = recorte(pg);
   BARRAS[pg].pinta();
+  const cxTipo = el("ci-tipo");
+  if(cxTipo) G.segmentado(cxTipo, v => { ciTipo = v; selDe(pg).clear(); pgCiclo(); });
   /* o recorte é pelo FIM DO SERVIÇO: a pergunta é quanto tempo levou o ciclo das
      obras executadas no período, não quantas notas saíram nele. */
-  const base = rows.filter(l => no(l.dia_fim));
+  const doTipo = l => ciTipo === "tudo" ? true
+                    : ciTipo === "adi"  ? l.adiantamento === true
+                                        : l.adiantamento !== true;
+  const base = rows.filter(l => no(l.dia_fim) && doTipo(l));
+  const fora = rows.filter(l => no(l.dia_fim)).length - base.length;
 
   el("ci-sub").textContent = `${nf(base.length)} medi\u00e7\u00f5es com servi\u00e7o conclu\u00eddo no recorte`
-    + (anos.length ? ` \u00b7 ${anos.join(", ")}` : " \u00b7 todas as datas");
+    + (anos.length ? ` \u00b7 ${anos.join(", ")}` : " \u00b7 todas as datas")
+    + ` \u00b7 ${CI_ROT[ciTipo]}`
+    + (fora ? ` (${nf(fora)} fora do corte)` : "");
 
   const cartao = c => {
     const x = medianaDe(base, c);
@@ -9818,7 +9848,8 @@ function pgCiclo(){
       x.n ? `mediana de ${nf(x.n)} ${x.n === 1 ? "caso" : "casos"} \u00b7 m\u00e9dia ${nf(x.mea,1)} dias`
           : "sem caso com as duas datas");
   };
-  el("ci-kpis").innerHTML = ETAPAS.map(cartao).join("") + cartao(CICLO_TOT);
+  el("ci-kpis").innerHTML = ETAPAS.map(cartao).join("")
+    + cartao(CICLO_TOT) + cartao(CICLO_COM);
 
   /* mês a mês, pelo fim do serviço: a mediana de cada etapa */
   const porM = new Map();
