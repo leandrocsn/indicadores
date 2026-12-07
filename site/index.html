@@ -2323,6 +2323,7 @@ body.escolhendo{overflow:hidden}
         </div>
       </div>
       <div class="filtros fin-bar" data-finbar="ciclo"></div>
+      <p class="hint" id="ci-semmed" style="margin:0 0 12px"></p>
       <div class="grade g3" id="ci-kpis"></div>
       <div class="painel">
         <h2>Medição a medição</h2>
@@ -9854,9 +9855,13 @@ function pgPanoramaGeral(){
    também a data da nota, porque a nota sai no dia da aprovação — e BZ o
    recebimento. Cada etapa só conta quando as duas pontas têm data.
    ============================================================ */
+/* As etapas abaixo são POR MEDIÇÃO. A etapa do comercial não está aqui de
+   propósito: «fechamento → início do serviço» é uma coisa que acontece UMA VEZ
+   na obra, não uma vez por medição. Medindo por medição, uma obra longa com
+   onze medições jogava onze valores na conta — o segundo, o terceiro e o
+   décimo não são demora para começar, são obra em andamento — e isso inflava
+   a média e o p90. Ela virou um cálculo por obra, mais abaixo. */
 const ETAPAS = [
-  {id:"fech", nome:"Fechamento \u2192 in\u00edcio do servi\u00e7o", cor:"#7b61c9",
-   de: l => FECH_OBRA.get(obraBase(l.obra)) || "", ate: l => l.dia_ini},
   {id:"exec", nome:"In\u00edcio \u2192 fim do servi\u00e7o", cor:"var(--s4)",
    de: l => l.dia_ini, ate: l => l.dia_fim},
   {id:"env",  nome:"Fim do servi\u00e7o \u2192 envio da medi\u00e7\u00e3o", cor:"var(--s2)",
@@ -9874,9 +9879,31 @@ const ETAPAS = [
 /* o ciclo inteiro, da primeira picareta ao dinheiro na conta */
 const CICLO_TOT = {id:"tot", nome:"Ciclo da opera\u00e7\u00e3o: in\u00edcio do servi\u00e7o \u2192 recebimento",
    de: l => l.dia_ini, ate: l => l.data_recebimento};
-/* e o ciclo de ponta a ponta, contando desde a assinatura do contrato */
-const CICLO_COM = {id:"com", nome:"Ciclo completo: fechamento \u2192 recebimento",
-   de: l => FECH_OBRA.get(obraBase(l.obra)) || "", ate: l => l.data_recebimento};
+/* ---- o que se mede UMA VEZ POR OBRA ----
+   Duas leituras que não são da medição, são da obra inteira: quanto ela demorou
+   para sair do papel depois de assinada, e quanto levou do contrato até o
+   último dinheiro entrar. Cada obra conta uma vez só, por maior que seja. */
+const ETAPAS_OBRA = [
+  {id:"lead", nome:"Fechamento \u2192 in\u00edcio da obra",
+   de: o => o.de, ate: o => o.ini},
+  {id:"full", nome:"Ciclo completo: fechamento \u2192 \u00faltimo recebimento",
+   de: o => o.de, ate: o => o.rec},
+];
+/* junta as medições do recorte por obra: primeira data de serviço, último
+   recebimento e a data do contrato que veio do comercial. */
+function porObraDo(rows){
+  const m = new Map();
+  for(const l of rows){
+    const ob = obraBase(l.obra);
+    if(!ob) continue;
+    let o = m.get(ob);
+    if(!o){ o = {ob, de: FECH_OBRA.get(ob) || "", ini: "", rec: "", n: 0}; m.set(ob, o); }
+    o.n++;
+    if(l.dia_ini && (!o.ini || l.dia_ini < o.ini)) o.ini = l.dia_ini;
+    if(l.data_recebimento && (!o.rec || l.data_recebimento > o.rec)) o.rec = l.data_recebimento;
+  }
+  return [...m.values()];
+}
 
 /* data de fechamento do contrato de cada obra, pelo comercial. Monta uma vez. */
 let FECH_OBRA_C = null;
@@ -9938,6 +9965,19 @@ function pgCiclo(){
     + (anos.length ? ` \u00b7 ${anos.join(", ")}` : " \u00b7 todas as datas")
     + ` \u00b7 ${CI_ROT[ciTipo]}`
     + (fora ? ` (${nf(fora)} fora do corte)` : "");
+  /* esta tela vive das MEDIÇÕES: obra fechada que ainda não foi medida não tem
+     etapa nenhuma para mostrar. Em vez de fingir que não existe, a tela diz
+     quantas são e manda para o painel do Panorama onde elas estão listadas. */
+  const API2 = window.COM_API;
+  const semMed = (API2 && API2.porObra)
+    ? [...API2.porObra().keys()].filter(o => !new Set(rows.map(l => obraBase(l.obra))).has(o)).length
+    : 0;
+  const avisoSM = el("ci-semmed");
+  if(avisoSM) avisoSM.innerHTML = semMed
+    ? `Esta tela mede o que j\u00e1 virou medi\u00e7\u00e3o. H\u00e1 <b>${nf(semMed)} obras com contrato `
+      + `fechado e nenhuma medi\u00e7\u00e3o</b> \u2014 elas n\u00e3o t\u00eam etapa para medir ainda, e est\u00e3o `
+      + `listadas no painel <b>Fechado e ainda n\u00e3o come\u00e7ou</b>, no Panorama geral.`
+    : "";
 
   const cartao = c => {
     const x = medianaDe(base, c);
@@ -9947,8 +9987,18 @@ function pgCiclo(){
             + (x.fora ? ` \u00b7 ${nf(x.fora)} sem data` : "")
           : `sem caso com as duas datas${base.length ? ` \u00b7 ${nf(base.length)} ainda em aberto` : ""}`);
   };
-  el("ci-kpis").innerHTML = ETAPAS.map(cartao).join("")
-    + cartao(CICLO_TOT) + cartao(CICLO_COM);
+  /* os dois cartões do comercial contam UMA VEZ POR OBRA; os outros, por medição */
+  const obrasBase = porObraDo(base);
+  const cartaoObra = c => {
+    const x = medianaDe(obrasBase, c);
+    return kpi(c.nome, x.med === null ? "\u2014" : nf(x.med) + (x.med === 1 ? " dia" : " dias"),
+      x.n ? `${nf(x.n)} ${x.n === 1 ? "obra" : "obras"} \u00b7 m\u00e9dia ${nf(x.mea,1)}`
+            + ` \u00b7 p90 ${nf(x.p90)} dias`
+            + (x.fora ? ` \u00b7 ${nf(x.fora)} sem data` : "")
+          : "nenhuma obra com as duas datas");
+  };
+  el("ci-kpis").innerHTML = ETAPAS_OBRA.map(cartaoObra).join("")
+    + ETAPAS.map(cartao).join("") + cartao(CICLO_TOT);
 
   const lista = base
     .map(l => ({l, tot: umDia(l, CICLO_TOT)}))
@@ -9958,9 +10008,12 @@ function pgCiclo(){
   const d2 = d => d ? brData(d).replace(/(\d{2})(\d{2})$/, "$2") : "\u2014";
   /* nomes curtos no cabeçalho das etapas, para a tabela caber numa tela só.
      O nome inteiro está nos cartões logo acima. */
-  const CURTO = {fech:"Fech \u2192 in\u00edcio", exec:"In\u00edcio \u2192 fim", env:"Fim \u2192 envio",
+  const CURTO = {exec:"In\u00edcio \u2192 fim", env:"Fim \u2192 envio",
                  apr:"Envio \u2192 aprova\u00e7\u00e3o", nf:"Aprov. \u2192 nota",
                  rec:"Nota \u2192 receb."};
+  /* o lead da obra é o mesmo em todas as linhas dela: do contrato até o PRIMEIRO
+     dia de serviço da obra, não até o dia desta medição. */
+  const leadDe = new Map(obrasBase.map(o => [o.ob, umDia(o, ETAPAS_OBRA[0])]));
   /* a tabela mostra no máximo 300 linhas: além disso ela trava a tela e ninguém
      lê mesmo. O rodapé continua somando o recorte inteiro. */
   const TETO = 300, cortou = lista.length > TETO, mostra = lista.slice(0, TETO);
@@ -9974,15 +10027,19 @@ function pgCiclo(){
          de ${nf(lista.length)} no recorte. A mediana do rodap\u00e9 \u00e9 de todas.</p>` : "")
     + `<div class="tab-compacta tab-txt2">` + tabela(
     ["Obra", "Cliente", "Servi\u00e7o", "Contrato", "In\u00edcio", "Fim", "Nota fiscal", "Recebido",
-     ...ETAPAS_TAB.map(c => CURTO[c.id]), "Ciclo"],
+     "Fech \u2192 in\u00edcio da obra", ...ETAPAS_TAB.map(c => CURTO[c.id]), "Ciclo"],
     mostra.map(x => [x.l.obra || "\u2014",
       `<span class="cli-cur" title="${esc(cliDe(x.l))}">${esc(cliDe(x.l))}</span>`,
       esc(x.l.servico || ""),
       d2(FECH_OBRA.get(obraBase(x.l.obra)) || ""), d2(x.l.dia_ini), d2(x.l.dia_fim),
       d2(x.l.data_nf), d2(x.l.data_recebimento),
+      (() => { const d = leadDe.get(obraBase(x.l.obra));
+               return d === null || d === undefined ? "\u2014" : nf(d); })(),
       ...ETAPAS_TAB.map(c => dCel(x.l, c)),
       x.tot === null ? "\u2014" : nf(x.tot)]),
     lista.length ? [`${nf(lista.length)} medi\u00e7\u00f5es`, "", "", "", "", "", "", "mediana",
+      (() => { const y = medianaDe(obrasBase, ETAPAS_OBRA[0]);
+               return y.med === null ? "\u2014" : nf(y.med); })(),
       ...ETAPAS_TAB.map(medFoot), medFoot(CICLO_TOT)] : null)
     + `</div>`;
 }
