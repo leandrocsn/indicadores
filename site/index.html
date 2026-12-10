@@ -105,9 +105,13 @@ select:focus-visible,.btn:focus-visible{outline:2px solid var(--s1); outline-off
 .kpi-rot{font-family:"IBM Plex Sans",-apple-system,sans-serif; font-size:11.5px;
   font-weight:600; letter-spacing:.01em; color:var(--ink-2)}
 .painel.kpi-forte{padding:16px 18px 14px}
-.painel.kpi-forte .kpi-v{font-size:31px}
+.painel.kpi-forte .kpi-v{font-size:28px}
+/* «R$ 10.264.790» quebrava entre o símbolo e o número em 1366px. O valor agora
+   não quebra e encolhe junto com a caixa, em vez de virar duas linhas. */
+.kpi-v{white-space:nowrap; font-variant-numeric:tabular-nums}
+.painel.kpi-forte .kpi-v{font-size:clamp(20px, 2.05vw, 28px)}
+.painel.kpi-fraco .kpi-v{font-size:19px; font-weight:600}
 .painel.kpi-forte .eyebrow{color:var(--ink-2)}
-.painel.kpi-fraco .kpi-v{font-size:20px; font-weight:600}
 .painel.kpi-fraco{background:var(--surface-2)}
 .grupo-sec{margin:14px 0 4px; display:flex; align-items:center; gap:10px}
 .grupo-sec h3{font-family:Archivo,sans-serif; font-size:12.5px; font-weight:700;
@@ -400,6 +404,17 @@ body.menu-fechado .nav{justify-content:center; padding:9px 0}
   color:var(--ink-2); font-size:12px; line-height:1.5;
 }
 .ajuda-txt[hidden]{display:none}
+/* barra de paginação das tabelas de detalhe */
+.pagbar{display:flex; align-items:center; justify-content:space-between; gap:12px;
+  flex-wrap:wrap; margin:0 0 8px; font-size:11.5px; color:var(--ink-2)}
+.pagbar b{color:var(--ink); font-weight:600}
+.pagnav{display:inline-flex; align-items:center; gap:4px}
+.pagnav button{width:26px; height:26px; display:inline-flex; align-items:center;
+  justify-content:center; background:var(--surface); border:1px solid var(--line-strong);
+  border-radius:7px; color:var(--ink-2); font:inherit; font-size:15px; line-height:1; cursor:pointer}
+.pagnav button:hover:not(:disabled){border-color:var(--marca); color:var(--marca)}
+.pagnav button:disabled{opacity:.4; cursor:default}
+.pagn{min-width:52px; text-align:center; font-variant-numeric:tabular-nums}
 
 /* ---------- menu por módulos ----------
    O menu plano expunha 40 análises ao mesmo tempo. Agora são sete módulos; só o
@@ -470,7 +485,11 @@ select.sel{
 }
 
 /* ---------- cartões e grelha ---------- */
-.grade{display:grid; gap:14px; margin-bottom:14px}
+.grade{display:grid; gap:14px; margin-bottom:14px; min-width:0}
+/* a rolagem horizontal da página inteira vinha de conteúdo que não encolhe
+   dentro da grade; o corte fica em quem rola de lado (.rolagem-x), não na página */
+main, .wrap, .pagina{min-width:0}
+.painel{overflow-wrap:anywhere}
 .g2{grid-template-columns:repeat(2, minmax(0,1fr))}
 .g3{grid-template-columns:repeat(3, minmax(0,1fr))}
 .g23{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
@@ -1083,6 +1102,20 @@ body.escolhendo{overflow:hidden}
 .voltar-apps:hover{background:var(--surface-2); color:var(--ink)}
 .recolhido .voltar-apps span{display:none}
 
+/* Celular e tablet estreito: o menu de 248px cabia fora da tela e empurrava a
+   página inteira para o lado (570px de excesso em 390px). Vira uma gaveta por
+   cima do conteúdo, aberta pelo mesmo botão de recolher do desktop. */
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .lateral{position:fixed; top:0; left:0; bottom:0; width:248px; z-index:60;
+           transform:translateX(-100%); transition:transform .2s ease;
+           box-shadow:0 0 0 100vmax rgba(0,0,0,0)}
+  body:not(.menu-fechado) .lateral{transform:translateX(0); box-shadow:0 10px 40px rgba(0,0,0,.28)}
+  body.menu-fechado .lateral{transform:translateX(-100%)}
+  body.menu-fechado .app{grid-template-columns:1fr}
+  .wrap{padding-left:12px; padding-right:12px}
+  .filtros{padding:8px 10px}
+}
 @media (max-width:760px){
   .apps{padding:34px 18px}
   .apps-grade{grid-template-columns:1fr}
@@ -1659,7 +1692,7 @@ body.escolhendo{overflow:hidden}
       <div class="cab">
         <div>
           <h1>Margem teórica das obras</h1>
-          <p>A receita faturada menos o custo direto e os impostos previstos para cada dia de obra. Custo e
+          <p>A receita produzida menos o custo direto e os impostos previstos para cada dia de obra. Custo e
              imposto vêm calculados na planilha de produção consolidada, a partir do Valor padrão. É a mesma
              definição de margem da Pré-margem, então dá para comparar o simulado com o realizado.</p>
         </div>
@@ -1669,7 +1702,8 @@ body.escolhendo{overflow:hidden}
       <div id="mt-vazio" hidden></div>
 
       <div id="mt-corpo">
-        <div class="grade g5" id="mt-kpis"></div>
+        <p class="hint fica" id="mt-cobertura" hidden></p>
+      <div class="grade g5" id="mt-kpis"></div>
 
         <section class="painel" id="mt-ficha" style="margin-bottom:14px" hidden></section>
 
@@ -2029,7 +2063,7 @@ body.escolhendo{overflow:hidden}
       <div class="painel">
         <h2>Detalhamento</h2>
         <p>As medições do recorte, da mais recente para a mais antiga.</p>
-        <div class="rolagem" id="fm-tab"></div>
+        <div class="rolagem-x" id="fm-tab"></div>
       </div>
     </div>
   </section>
@@ -2057,7 +2091,7 @@ body.escolhendo{overflow:hidden}
       <div class="painel">
         <h2>Detalhamento</h2>
         <p>As notas do recorte, da mais recente para a mais antiga.</p>
-        <div class="rolagem" id="fj-tab"></div>
+        <div class="rolagem-x" id="fj-tab"></div>
       </div>
     </div>
   </section>
@@ -2091,7 +2125,7 @@ body.escolhendo{overflow:hidden}
       <div class="painel">
         <h2>Detalhamento</h2>
         <p>Os recebimentos do recorte, do mais recente para o mais antigo.</p>
-        <div class="rolagem" id="fr-tab"></div>
+        <div class="rolagem-x" id="fr-tab"></div>
       </div>
     </div>
   </section>
@@ -2116,7 +2150,7 @@ body.escolhendo{overflow:hidden}
         <p>Do vencimento mais antigo para o mais recente. O sinal amarelo marca mais de 15 dias
            de atraso; o vermelho, mais de 30. ⚖️ é processo judicial, 🏛️ é protesto em cartório
            e 🚩 é devedor duvidoso.</p>
-        <div class="rolagem" id="fp-tab"></div>
+        <div class="rolagem-x" id="fp-tab"></div>
       </div>
       <div class="painel">
         <h2>Atraso semana a semana</h2>
@@ -2145,7 +2179,7 @@ body.escolhendo{overflow:hidden}
         <h2>Detalhamento</h2>
         <p>Da medição parada há mais tempo para a mais recente. O sinal amarelo marca mais de
            15 dias parada; o vermelho, mais de 30.</p>
-        <div class="rolagem" id="fa-tab"></div>
+        <div class="rolagem-x" id="fa-tab"></div>
       </div>
     </div>
   </section>
@@ -2178,7 +2212,8 @@ body.escolhendo{overflow:hidden}
         <p id="ft-sub"></p>
       </div></div>
       <div class="filtros fin-bar" data-finbar="fin-fatrec"></div>
-      <div class="grade g3" id="ft-kpis"></div>
+      <div class="grade g4" id="ft-kpis"></div>
+      <p class="hint fica" id="ft-diverg" style="margin:0 0 12px"></p>
       <div class="painel">
         <h2>Valor por competência</h2>
         <p>Do que foi emitido em cada mês, quanto já voltou.</p>
@@ -2192,7 +2227,7 @@ body.escolhendo{overflow:hidden}
       <div class="painel">
         <h2>Competência a competência</h2>
         <p>Da mais recente para a mais antiga.</p>
-        <div class="rolagem" id="ft-tab"></div>
+        <div class="rolagem-x" id="ft-tab"></div>
       </div>
     </div>
   </section>
@@ -2241,7 +2276,7 @@ body.escolhendo{overflow:hidden}
       <div class="painel">
         <h2>Ano a ano</h2>
         <p>As três medidas de cada ano, com a variação sobre o ano anterior.</p>
-        <div class="rolagem" id="fc-tab"></div>
+        <div class="rolagem-x" id="fc-tab"></div>
       </div>
     </div>
   </section>
@@ -2288,7 +2323,7 @@ body.escolhendo{overflow:hidden}
            costuma pagar. A coluna de prazo é a mediana das notas dele que já foram quitadas.
            A última coluna conta quantas vezes ele já pagou depois do vencimento e qual foi
            o pior atraso — atrasar e depois pagar é diferente de não pagar.</p>
-        <div class="rolagem" id="fk-tab"></div>
+        <div class="rolagem-x" id="fk-tab"></div>
       </div>
     </div>
   </section>
@@ -2306,6 +2341,7 @@ body.escolhendo{overflow:hidden}
         <p>Os três estágios do mesmo serviço: o que foi medido em campo, o que sobrou depois
            da revisão e o que o cliente aprovou na nota.</p>
         <div class="rolagem-x centra" id="fd-funil"></div>
+        <p class="hint fica" id="fd-pend" style="margin:8px 0 0"></p>
       </div>
       <div class="painel">
         <h2>Desconto por serviço</h2>
@@ -2320,7 +2356,7 @@ body.escolhendo{overflow:hidden}
       <div class="painel">
         <h2>Serviço a serviço</h2>
         <p>Do maior desconto em valor para o menor.</p>
-        <div class="rolagem" id="fd-tab"></div>
+        <div class="rolagem-x" id="fd-tab"></div>
       </div>
     </div>
   </section>
@@ -2369,7 +2405,7 @@ body.escolhendo{overflow:hidden}
            da maior diferença entre produção e medição para a menor. A coluna
            <b>Medido ÷ Produzido</b> é o alarme: perto de 1 está coerente, muito abaixo
            indica serviço executado e não medido, muito acima indica adiantamento.</p>
-        <div class="rolagem" id="pn-tab"></div>
+        <div class="rolagem-x" id="pn-tab"></div>
       </div>
     </div>
   </section>
@@ -3940,8 +3976,15 @@ function gGrupos(grupos, series, o){
        e desconfortavel de ler e foi apontado na revisao. Agora escrevemos so o
        MAIOR valor do grupo, deitado, e apenas quando couber na largura do grupo.
        Nenhum valor se perde: todos continuam no rotulo de passar o mouse. */
-    let jMax = -1, vMax = 0;
-    g.vals.forEach((v, j) => { if(v > vMax){ vMax = v; jMax = j; } });
+    /* Qual valor escrever. Com UMA série, escreve-se o valor dela — era o caso
+       em que a regra anterior («só o maior do grupo») escondia tudo sem motivo.
+       Com mais de uma, escreve-se o da série PRINCIPAL (a primeira, ou a que
+       quem chamou indicar), para a comparação entre meses ser sempre do mesmo
+       número; se não couber na largura do grupo, ninguém é escrito e o valor
+       continua disponível ao passar o mouse e no detalhamento. */
+    const jPrin = series.length === 1 ? 0
+                : (o.serieBase !== undefined ? o.serieBase : 0);
+    const jMax = g.vals[jPrin] > 0 ? jPrin : -1;
     const txtMax = jMax >= 0 ? String(g.txts[jMax]) : "";
     const cabe = txtMax && txtMax.length * 5.4 <= gw + gap * 0.8;
     g.vals.forEach((v, j) => {
@@ -4071,23 +4114,34 @@ function gLinhas(rots, series, o){
   const n = rots.length;
   if(!n) return vazio();
   const w = Math.max(n*74 + lado*2, 280);
-  const max = Math.max(...series.flatMap(s => s.vals), 0) || 1;
+  /* ponto ausente é LACUNA, não zero: null/undefined interrompe a linha em vez
+     de desenhar um valor que não existe. Série sem nenhum ponto válido some. */
+  const vale = v => v !== null && v !== undefined && isFinite(v);
+  const max = Math.max(...series.flatMap(s => s.vals.filter(vale)), 0) || 1;
   const alt = h - topo - base;
   const X = i => lado + (n === 1 ? (w-lado*2)/2 : i*((w-lado*2)/(n-1)));
   const Y = v => topo + alt - v/max*alt;
   let s = "";
   series.forEach(se => {
-    let d = "";
-    se.vals.forEach((v, i) => { d += (i ? " L " : "M ") + X(i) + " " + Y(v); });
-    s += `<path d="${d}" fill="none" stroke="${se.cor}" stroke-width="2.2" stroke-dasharray="${se.tracejada ? "5 4" : "0"}" stroke-linejoin="round"></path>`;
+    let d = "", aberto = false;
     se.vals.forEach((v, i) => {
-      s += `<circle cx="${X(i)}" cy="${Y(v)}" r="3.2" fill="var(--surface)" stroke="${se.cor}" stroke-width="2"></circle>`;
+      if(!vale(v)){ aberto = false; return; }
+      d += (aberto ? " L " : " M ") + X(i) + " " + Y(v);
+      aberto = true;
+    });
+    if(d) s += `<path d="${d.trim()}" fill="none" stroke="${se.cor}" stroke-width="2.2" stroke-dasharray="${se.tracejada ? "5 4" : "0"}" stroke-linejoin="round"></path>`;
+    se.vals.forEach((v, i) => {
+      if(!vale(v)) return;
+      s += `<circle cx="${X(i)}" cy="${Y(v)}" r="3.2" fill="var(--surface)" stroke="${se.cor}" stroke-width="2"><title>${esc(rots[i])}: ${esc(se.fmt ? se.fmt(v) : v)}</title></circle>`;
     });
   });
   const ult = n - 1;
-  series.map((se, i) => ({i, y: Y(se.vals[ult])})).sort((a,b) => a.y - b.y).forEach((o2, k) => {
+  const ultVal = se => { for(let i = ult; i >= 0; i--) if(vale(se.vals[i])) return i; return -1; };
+  series.map((se, i) => ({i, se, iv: ultVal(se)})).filter(o2 => o2.iv >= 0)
+    .map(o2 => ({...o2, y: Y(o2.se.vals[o2.iv])})).sort((a,b) => a.y - b.y).forEach((o2, k) => {
     const se = series[o2.i];
-    s += `<text class="vlr" x="${X(ult)-8}" y="${Math.min(o2.y, topo+14) + k*15}" text-anchor="end" style="font-size:10.5px; fill:${se.cor}">${esc(se.fmt(se.vals[ult]))}</text>`;
+    /* o rótulo do fim mostra o último ponto VÁLIDO da série, não o último índice */
+    s += `<text class="vlr" x="${X(ult)-8}" y="${Math.min(o2.y, topo+14) + k*15}" text-anchor="end" style="font-size:10.5px; fill:${se.cor}">${esc(se.fmt(se.vals[o2.iv]))}</text>`;
   });
   rots.forEach((r, i) => {
     s += `<text class="eixo" x="${X(i)}" y="${h-base+17}" text-anchor="middle">${esc(r)}</text>`;
@@ -4213,6 +4267,139 @@ function tabela(cols, linhas, rodape, o){
   if(rodape) s += `<tfoot><tr>` + rodape.map((c,i) => i ? `<td class="num">${c}</td>` : `<td>${esc(c)}</td>`).join("") + `</tr></tfoot>`;
   return s + `</table>`;
 }
+
+/* ---------- tabela paginada ----------
+   As tabelas de detalhe cortavam em 300 linhas CALADAS: o rodapé anunciava 426
+   ou 909 e só 300 apareciam, inclusive ampliadas. Agora o conjunto inteiro é
+   acessível: a lista já chega ordenada, a paginação é feita depois, e a barra
+   diz o que está à vista e o que existe no recorte. */
+const PAG_ESTADO = new Map();
+const PAG_ORD = new Map(), PAG_SIG = new Map();
+function tabelaPag(boxId, cols, linhas, mapFn, rodape, o){
+  const box = document.getElementById(boxId);
+  if(!box) return;
+  const POR = (o && o.porPagina) || 100;
+  const unid = (o && o.unidade) || "linhas";
+  const tot = linhas.length;
+  const nPag = Math.max(1, Math.ceil(tot / POR));
+  /* ---- ordenação sobre o CONJUNTO inteiro ----
+     O ordenador genérico de cabeçalho trabalha sobre as linhas do DOM, ou seja,
+     só a página visível: clicar em «Valor» ordenava 100 de 46.683 registros e
+     o maior do recorte continuava escondido na página 300. Aqui a ordenação é
+     feita no array completo, ANTES de paginar; a página volta para a primeira
+     a cada nova ordenação, e a ordenação escolhida acompanha a troca de página.
+     O critério é o mesmo do ordenador comum: os conversores vêm de ORDEM_API. */
+  const OA = window.ORDEM_API || {};
+  const semTag = t => String(t === null || t === undefined ? "" : t)
+                        .replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  /* o texto de cada célula é calculado uma vez por chamada e reaproveitado */
+  let txtCache = null;
+  const textos = () => {
+    if(!txtCache) txtCache = linhas.map(mapFn).map(l => l.map(semTag));
+    return txtCache;
+  };
+  const chave = boxId;
+  const est = PAG_ORD.get(chave) || {col: -1, dir: ""};
+  let ordem = null;              /* índices do array original, na ordem exibida */
+  if(est.col >= 0 && est.dir){
+    const t = textos();
+    /* tipoDaColuna lê tr.cells na posição da coluna: a amostra precisa ter
+       todas as células, não só a da coluna, senão o tipo sai sempre «texto» */
+    const amostra = t.slice(0, 30).map(l => ({
+      cells: l.map(c => ({textContent: c, colSpan: 1})), dataset: {}}));
+    const tipo = OA.tipoDaColuna ? OA.tipoDaColuna(amostra, est.col) : "texto";
+    const sinal = est.dir === "asc" ? 1 : -1;
+    ordem = linhas.map((_, i) => i).sort((ia, ib) => {
+      const a = t[ia][est.col] || "", b = t[ib][est.col] || "";
+      if(tipo === "num" && OA.comoNum){
+        const na = OA.comoNum(a), nb = OA.comoNum(b);
+        if(na === null && nb === null) return ia - ib;
+        if(na === null) return 1;
+        if(nb === null) return -1;
+        return (na - nb) * sinal || (ia - ib);
+      }
+      if(tipo === "data" && OA.comoData && OA.ehData){
+        const da = OA.ehData(a) ? OA.comoData(a) : "", db = OA.ehData(b) ? OA.comoData(b) : "";
+        if(!da && !db) return ia - ib;
+        if(!da) return 1;
+        if(!db) return -1;
+        return da.localeCompare(db) * sinal || (ia - ib);
+      }
+      if(!a && !b) return ia - ib;
+      if(!a) return 1;
+      if(!b) return -1;
+      return a.localeCompare(b, "pt-BR", {numeric:true, sensitivity:"base"}) * sinal || (ia - ib);
+    });
+  }
+  const naOrdem = i => ordem ? linhas[ordem[i]] : linhas[i];
+  /* Recorte novo, página 1. Mudar o filtro mantinha a página anterior, e quem
+     estava na 7 via uma tela vazia ou um pedaço do meio de outro conjunto. A
+     ORDENAÇÃO escolhida é preservada: só a posição volta ao começo. A assinatura
+     identifica o conjunto sem precisar compará-lo inteiro. */
+  /* A assinatura identifica o RECORTE, não o conteúdo: quantidade + primeiro +
+     último registro podia coincidir entre filtros diferentes e deixar o usuário
+     numa página que já não existe no novo conjunto. Agora quem chama informa a
+     chave do recorte (estado dos filtros + versão dos dados); sem ela, o
+     fallback antigo continua valendo. */
+  const idDe = r => r && (r.id !== undefined ? r.id
+                 : (r.ob !== undefined ? r.ob : JSON.stringify(r).slice(0, 40)));
+  const assin = (o && o.chaveRecorte)
+    ? String(o.chaveRecorte) + "|" + tot
+    : tot + "|" + idDe(linhas[0]) + "|" + idDe(linhas[tot - 1]);
+  if(PAG_SIG.get(boxId) !== assin){
+    PAG_SIG.set(boxId, assin);
+    PAG_ESTADO.set(boxId, 1);
+  }
+  let pag = Math.min(PAG_ESTADO.get(boxId) || 1, nPag);
+  PAG_ESTADO.set(boxId, pag);
+  const pinta = () => {
+    const de = (pag - 1) * POR, ate = Math.min(de + POR, tot);
+    const corpo = [];
+    for(let i = de; i < ate; i++) corpo.push(mapFn(naOrdem(i)));
+    const ordTxt = est.col >= 0 && est.dir
+      ? ` \u00b7 ordenado por <b>${esc(cols[est.col])}</b> ${est.dir === "asc" ? "crescente" : "decrescente"}`
+      : "";
+    const barra = tot > POR
+      ? `<div class="pagbar">
+           <span>Mostrando <b>${nf(de + 1)}\u2013${nf(ate)}</b> de <b>${nf(tot)}</b> ${esc(unid)} do recorte${ordTxt}</span>
+           <span class="pagnav">
+             <button type="button" data-pag="ant"${pag === 1 ? " disabled" : ""} aria-label="Página anterior">\u2039</button>
+             <span class="pagn">${nf(pag)} / ${nf(nPag)}</span>
+             <button type="button" data-pag="prox"${pag === nPag ? " disabled" : ""} aria-label="Próxima página">\u203a</button>
+           </span>
+         </div>`
+      : `<div class="pagbar"><span>${nf(tot)} ${esc(unid)} no recorte${ordTxt}</span></div>`;
+    box.innerHTML = barra + tabela(cols, corpo, rodape, o);
+    const tb = box.querySelector("table.tab");
+    if(tb){
+      tb.dataset.ordExterna = "1";
+      [...tb.tHead.rows[0].cells].forEach((th, i) => {
+        th.classList.add("ord-ok");
+        const ativa = i === est.col && est.dir;
+        if(ativa) th.classList.add("ord-ativa");
+        th.insertAdjacentHTML("beforeend",
+          `<span class="ord-seta">${ativa ? (est.dir === "asc" ? "\u25b2" : "\u25bc") : "\u25b2\u25bc"}</span>`);
+        th.addEventListener("click", () => {
+          const mesma = est.col === i;
+          const dir = mesma ? (est.dir === "asc" ? "desc" : est.dir === "desc" ? "" : "asc") : "asc";
+          PAG_ORD.set(chave, {col: dir ? i : -1, dir});
+          PAG_ESTADO.set(boxId, 1);    /* nova ordenação: volta para a primeira página */
+          PAG_SIG.set(boxId, assin);   /* mesmo conjunto: não conta como recorte novo */
+          tabelaPag(boxId, cols, linhas, mapFn, rodape, o);
+        });
+      });
+    }
+    box.querySelectorAll("[data-pag]").forEach(b => b.onclick = () => {
+      pag += b.dataset.pag === "prox" ? 1 : -1;
+      pag = Math.max(1, Math.min(nPag, pag));
+      PAG_ESTADO.set(boxId, pag);
+      pinta();                        /* mesma ordenação, outra página */
+    });
+  };
+  pinta();
+}
+/* valor cheio, para tabela de detalhe: abreviação em tabela impede conferência */
+const rsF = v => "R$ " + nf(v || 0, 2);
 
 function segmentado(box, onChange){
   box.onclick = ev => {
@@ -5129,13 +5316,50 @@ function pgMargem(){
   el("mt-vazio").hidden = true;
   el("mt-corpo").hidden = false;
 
-  const rows = LINF.filter(r => r[D] >= MT_DE && (r[RT] || cCus(r)));
+  /* ---- cobertura do cálculo ----
+     A margem só existe a partir de MT_DE: antes disso a planilha não traz custo
+     por dia de obra, e usar o preço de hoje produziria margem inventada. Até
+     agora, escolher 2025 devolvia uma tela de zeros, como se não houvesse
+     receita — havia, ela é que está FORA da cobertura. Agora a tela separa as
+     duas coisas e diz quanto do recorte pôde ser avaliado. */
+  const noRecorte = LINF.filter(r => (r[RT] || cCus(r)));
+  const rows = noRecorte.filter(r => r[D] >= MT_DE);
+  const fora = noRecorte.filter(r => r[D] < MT_DE);
+  const recFora = soma(fora, vRS);
   const rec = soma(rows, vRS), cus = soma(rows, cCus), imp = soma(rows, cImp);
   const mg = rec - cus - imp;
+  const recTudo = rec + recFora;
+  const cob = el("mt-cobertura");
+  if(cob){
+    if(!fora.length){ cob.hidden = true; cob.innerHTML = ""; }
+    else {
+      cob.hidden = false;
+      cob.innerHTML = rows.length
+        ? `<b>Cobertura do cálculo:</b> a margem é calculada a partir de `
+          + `${brData(MT_DE)}. Neste recorte, ${rs(rec)} de receita entram no cálculo e `
+          + `<b>${rs(recFora)} ficam fora da cobertura</b> (${nf(fora.length)} lançamentos anteriores `
+          + `a essa data, sem custo por dia de obra na planilha). Cobertura: `
+          + `<b>${pct1(recTudo ? rec/recTudo : 0)}</b> da receita do recorte.`
+        : `<b>Fora da cobertura do cálculo.</b> O recorte tem ${nf(fora.length)} lançamentos e `
+          + `${rs(recFora)} de receita, mas todos são anteriores a ${brData(MT_DE)} — antes dessa `
+          + `data a planilha não traz o custo por dia de obra, então <b>a margem não é calculável</b>, `
+          + `o que é diferente de margem zero. Escolha um período a partir de ${brData(MT_DE)}.`;
+    }
+  }
+  /* sem lançamento dentro da cobertura, a tela não finge margem zero */
+  if(!rows.length){
+    el("mt-kpis").innerHTML = "";
+    el("mt-tab").innerHTML = "";
+    el("mt-mes").innerHTML = "";
+    MT_ROWS = []; MT_DM = MT_DIMS[mtDim]; MT_SEL = null; mtFicha();
+    return;
+  }
 
   /* ----- cartões ----- */
   el("mt-kpis").innerHTML =
-      kpi("Receita faturada", rs(rec), "tudo que foi produzido no período selecionado")
+      /* vem da produção consolidada (Receita Total da linha de produção), não da
+         emissão de nota. Chamar de «faturada» confundia produção com nota. */
+      kpi("Receita produzida", rs(rec), "receita dos serviços executados no período")
     + kpi("Custo teórico", rs(cus), mtP(cus, rec) + " da receita")
     + kpi("Impostos", rs(imp), mtP(imp, rec) + " da receita")
     + kpi("Margem de contribuição", mtRSK(mg), "receita menos custo e impostos")
@@ -5190,7 +5414,7 @@ function pgMargem(){
                cor: (m.rec - m.cus - m.imp) < 0 ? "var(--warn)" : null,
                bom: (m.rec - m.cus - m.imp) >= 0}
     })),
-    [{nome:"Receita faturada", cor:"var(--s1)"}, {nome:"Custo teórico", cor:"var(--s2)"},
+    [{nome:"Receita produzida", cor:"var(--s1)"}, {nome:"Custo teórico", cor:"var(--s2)"},
      {nome:"Impostos", cor:"var(--s4)"}],
     {h:300, bw:28});
 }
@@ -5255,7 +5479,7 @@ function mtFicha(){
     </div>
     <span class="eyebrow">Retrato do previsto</span>
     <div class="pm-retrato">
-      <div><span class="eyebrow">Receita faturada</span><b>${rs(rec)}</b></div>
+      <div><span class="eyebrow">Receita produzida</span><b>${rs(rec)}</b></div>
       <div><span class="eyebrow">Custo te\u00f3rico</span><b>${rs(cus)}</b></div>
       <div><span class="eyebrow">Impostos</span><b>${rs(imp)}</b></div>
       <div><span class="eyebrow">Margem de contribui\u00e7\u00e3o</span><b${mtCor(mg)}>${rs(mg)}</b></div>
@@ -5395,6 +5619,16 @@ const ICO_LUPA = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" st
    visíveis, porque é neles que mora a diferença metodológica entre os blocos.
    Idempotente: roda a cada troca de página sem duplicar nada. */
 let ajudaN = 0;
+/* Reaplica a ajuda sempre que o DOM da área principal muda: várias telas
+   reescrevem o próprio título (Orçado x realizado troca R$/SEq, Capacidade
+   produtiva idem) com textContent, o que apagava o botão «?» junto. Em vez de
+   depender de quem reescreve, a função repara: se o painel já foi processado
+   mas o botão sumiu do título, ela o devolve. */
+let ajudaAgendada = 0;
+function agendaAjuda(){
+  if(ajudaAgendada) return;
+  ajudaAgendada = requestAnimationFrame(() => { ajudaAgendada = 0; dobraExplicacoes(); });
+}
 function dobraExplicacoes(){
   document.querySelectorAll("main .painel, main .cab").forEach(box => {
     /* Atualização de dados é a exceção: ali o texto é instrução de importação,
@@ -5402,27 +5636,38 @@ function dobraExplicacoes(){
        as planilhas. */
     if(box.closest("#pg-dados")) return;
     const h = box.querySelector(":scope > h2, :scope > h1, :scope > .painel-cab h2, :scope > div > h1");
-    if(!h || h.dataset.ajuda) return;
-    const alvo = h.closest("div") === box ? h : h;
-    let pr = alvo.nextElementSibling;
+    if(!h) return;
+    /* já processado: só confere se o botão continua lá (título reescrito apaga) */
+    if(h.dataset.ajuda){
+      const idAnt = h.dataset.ajuda;
+      if(idAnt === "0") return;
+      if(h.querySelector(".ajuda-b")) return;
+      const txtAnt = box.querySelector("#" + idAnt);
+      if(!txtAnt){ delete h.dataset.ajuda; }
+      else { h.appendChild(fazBotaoAjuda(txtAnt)); return; }
+    }
+    let pr = h.nextElementSibling;
     if(!pr || pr.tagName !== "P") { h.dataset.ajuda = "0"; return; }
     if(pr.id || pr.classList.contains("fica")){ h.dataset.ajuda = "0"; return; }
     const id = "ajuda-" + (++ajudaN);
     h.dataset.ajuda = id;
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "ajuda-b"; b.textContent = "?";
-    b.setAttribute("aria-expanded", "false");
-    b.setAttribute("aria-controls", id);
-    b.title = "Como este número é calculado";
-    b.setAttribute("aria-label", "Como este número é calculado");
-    h.appendChild(b);
     pr.classList.add("ajuda-txt"); pr.id = id; pr.hidden = true;
-    b.onclick = () => {
-      const abrir = pr.hidden;
-      pr.hidden = !abrir;
-      b.setAttribute("aria-expanded", String(abrir));
-    };
+    h.appendChild(fazBotaoAjuda(pr));
   });
+}
+function fazBotaoAjuda(pr){
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ajuda-b"; b.textContent = "?";
+  b.setAttribute("aria-expanded", String(!pr.hidden));
+  b.setAttribute("aria-controls", pr.id);
+  b.title = "Como este número é calculado";
+  b.setAttribute("aria-label", "Como este número é calculado");
+  b.onclick = () => {
+    const abrir = pr.hidden;
+    pr.hidden = !abrir;
+    b.setAttribute("aria-expanded", String(abrir));
+  };
+  return b;
 }
 
 function marcarExpansiveis(){
@@ -5597,8 +5842,11 @@ window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
     if(no.matches && no.matches("svg.graf")) trata(no);
     else if(no.querySelectorAll) no.querySelectorAll("svg.graf").forEach(trata);
   };
-  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(varre)))
-    .observe(document.body, {childList:true, subtree:true});
+  new MutationObserver(ms => {
+    ms.forEach(m => m.addedNodes.forEach(varre));
+    /* a mesma passada repara o botão «?» de títulos que a tela reescreveu */
+    if(typeof agendaAjuda === "function") agendaAjuda();
+  }).observe(document.body, {childList:true, subtree:true});
   document.querySelectorAll("svg.graf").forEach(trata);
 })();
 
@@ -5664,6 +5912,9 @@ window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
 
   function liga(tb){
     if(tb.dataset.ord) return;
+    /* tabela paginada ordena o CONJUNTO inteiro por conta própria: o ordenador
+       genérico só enxerga a página visível e ordenaria 100 de 46.683 linhas */
+    if(tb.dataset.ordExterna === "1") return;
     const cab = tb.tHead && tb.tHead.rows[0];
     const corpo = tb.tBodies[0];
     if(!cab || !corpo || corpo.rows.length < 2) return;
@@ -5720,6 +5971,9 @@ window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
     });
   }
 
+  /* os mesmos conversores do ordenador genérico, para a tabela paginada ordenar
+     o conjunto completo com critério idêntico ao da tabela comum */
+  window.ORDEM_API = {comoNum, comoData, ehData, tipoDaColuna};
   const varre = no => {
     if(no.nodeType !== 1) return;
     if(no.matches && no.matches("table")) liga(no);
@@ -5730,7 +5984,7 @@ window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
   document.querySelectorAll("table").forEach(liga);
 })();
 
-window.GRAF = {svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
+window.GRAF = {tabelaPag, rsF, svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
                COR, MES, MES3, ANOS, alfa, brData, dt, iso};
@@ -6430,6 +6684,17 @@ const texto = v => (v == null || v instanceof Date) ? "" : String(v).trim();
 /* 6 casas só para tirar o ruído do ponto flutuante: arredondar em 2 aqui criaria
    empate (x,xx5), e o JavaScript e o Python desempatam para lados diferentes. */
 const numero = v => typeof v === "number" && isFinite(v) ? Math.round(v * 1e6) / 1e6 : 0;
+/* igual ao numero(), mas devolve null quando não há número: distingue o zero
+   legítimo da célula vazia, do campo ausente e do conteúdo inválido. Aceita
+   número em texto («1.234,50»), que é o que a planilha às vezes traz. */
+const numeroOuNulo = v => {
+  if(v === null || v === undefined) return null;
+  if(typeof v === "number") return isFinite(v) ? Math.round(v * 1e6) / 1e6 : null;
+  const t = String(v).trim();
+  if(!t) return null;
+  const n = Number(t.replace(/\./g, "").replace(",", "."));
+  return isFinite(n) ? Math.round(n * 1e6) / 1e6 : null;
+};
 
 /* data virada para AAAA-MM-DD. Célula de data vazia no Excel chega como 1899/1900:
    isso não é data, é lixo de formatação, e vira vazio. */
@@ -6470,6 +6735,12 @@ function ler(wb, tipo){
       const letra = tipo === "panorama" ? hist : atual;
       const v = letra ? r[idx(letra)] : null;
       if(DATAS.has(nome))          l[nome] = dia(v);
+      /* valor_liquido guarda a AUSÊNCIA: célula vazia, campo que não veio ou
+         conteúdo inválido viram null, não zero. Só o zero digitado é zero. Sem
+         isso, a cobertura não tem como ser apurada depois, e um total parcial
+         se apresenta como total confirmado. Os demais números seguem como
+         estavam, para não mexer em nada que já funciona. */
+      else if(nome === "valor_liquido") l[nome] = numeroOuNulo(v);
       else if(NUMEROS.has(nome))   l[nome] = numero(v);
       else if(nome === "servico")  l[nome] = serv(v);
       else if(nome === "obra")     l[nome] = obraBase(v);
@@ -7220,7 +7491,11 @@ const cli = r => nm("cli", r[CLI]), cidade = r => nm("cid", r[CID]),
       uf = r => nm("uf", r[UF]), srv = r => nm("srv", r[SRV]),
       via = r => nm("via", r[VIA]), resp = r => nm("resp", r[RESP]),
       sta = r => nm("st", r[ST]), obraCom = r => nm("ob", r[OB]),
-      rel = r => nm("rel", r[REL]) || "Sem relevância",
+      /* vazio na coluna RELEVÂNCIA DO CLIENTE não é uma classificação chamada
+         «sem relevância» — é campo não preenchido. O rótulo dizia o contrário,
+         e 448 de 902 consultas caíam nele. Se a planilha tiver um valor literal
+         «Sem relevância», ele continua aparecendo separado, como deve. */
+      rel = r => nm("rel", r[REL]) || "Não classificado",
       setor = r => { const s = nm("set", r[SET]); return (!s || s === "#N/A") ? "Sem setor" : s; };
 /* cidade e estado numa coluna só: «São Paulo (SP)». Assim a tabela cabe na
    tela sem precisar arrastar de lado. */
@@ -7749,15 +8024,28 @@ function pgComClientes(){
 /* ============================================================
    8. RELEVÂNCIA DE CLIENTES
    ============================================================ */
-const RELS = ["Grande","Média","Pequena","Sem relevância"];
-const COR_REL = {"Grande":"var(--s1)","Média":"var(--s3)","Pequena":"var(--s4)","Sem relevância":"var(--ink-3)"};
+/* a quarta faixa é o campo NÃO PREENCHIDO, não uma classificação de baixa
+   relevância: o rótulo precisa dizer isso, aqui e no gráfico. */
+const RELS = ["Grande","Média","Pequena","Não classificado"];
+const COR_REL = {"Grande":"var(--s1)","Média":"var(--s3)","Pequena":"var(--s4)","Não classificado":"var(--ink-3)"};
 function pgComRelev(){
   const pg = "com-relevancia", rows = recorte(pg, DCH);
   const iRel = new Map(RELS.map((r,i) => [r,i]));
-  const ser = RELS.map(r => ({nome: r, cor: COR_REL[r]}));
-  const cfg = {data: r => r[DCH], idx: r => iRel.has(rel(r)) ? iRel.get(rel(r)) : 3, n: RELS.length};
+  /* a série do gráfico é montada depois das faixas extras, logo abaixo */
+  /* categoria fora da lista conhecida (um «Sem relevância» literal, por exemplo)
+     ganha a sua própria faixa em vez de ser desenhada como «Não classificado»,
+     que é o campo VAZIO. As duas coisas são diferentes e agora não se misturam. */
+  const extras = [...new Set(rows.map(rel))].filter(v => !iRel.has(v)).sort(alfa);
+  const FAIXAS_REL = RELS.concat(extras);
+  extras.forEach((v, i) => iRel.set(v, RELS.length + i));
+  const cfg = {data: r => r[DCH], idx: r => iRel.get(rel(r)), n: FAIXAS_REL.length};
+  const EXTRA_COR = ["#7b61c9", "#0f9bb5", "#c2557f", "#6b7785"];
+  const ser = FAIXAS_REL.map((r, i) => ({nome: r,
+    cor: COR_REL[r] || EXTRA_COR[(i - RELS.length) % EXTRA_COR.length]}));
 
-  el("xv-kpis").innerHTML = RELS.map(k => {
+  /* os cartões cobrem as mesmas faixas do gráfico e da tabela: nenhuma
+     categoria aparece num lugar e some no outro */
+  el("xv-kpis").innerHTML = FAIXAS_REL.map(k => {
     const f = rows.filter(r => rel(r) === k);
     return kpi(k, nf(f.length), rs(soma(f, vest)) + " estimados");
   }).join("");
@@ -7767,7 +8055,7 @@ function pgComRelev(){
                        {semRotulo: true, semLegenda: true}), ser);
 
   const g = agrupa(rows, rel, {vest, vfec, fec: r => ehFechado(r) ? 1 : 0})
-            .sort((a,b) => RELS.indexOf(a.k) - RELS.indexOf(b.k));
+            .sort((a,b) => FAIXAS_REL.indexOf(a.k) - FAIXAS_REL.indexOf(b.k));
   el("xv-tab").innerHTML = tabela(["Relevância","Consultas","Valor estimado","Fechados","Valor fechado","Conversão"],
     g.map(x => [x.k, nf(x.n), rsC(x.vest), nf(x.fec), rsC(x.vfec), pct1(x.n ? x.fec/x.n : 0)]),
     g.length ? ["Total", nf(rows.length), rsC(soma(rows, vest)), nf(rows.filter(ehFechado).length),
@@ -7796,8 +8084,11 @@ function pgComTicket(){
   const pg = "com-ticket", rows = recorte(pg, DFE).filter(ehFechado);
   const sv = servicosDo(rows);
   const media = sv.length ? sv.reduce((a,s) => a + s.valor, 0)/sv.length : 0;
+  /* numerador e denominador da mesma população: valor DOS SERVIÇOS dividido
+     pelo número de serviços. Não usa o valor final do contrato, que inclui
+     parcela não alocada a modalidade. */
   el("xt-kpis").innerHTML =
-      kpi("Ticket médio", rs(media), `${nf(sv.length)} serviços contratados`)
+      kpi("Ticket médio por serviço", rs(media), `${nf(sv.length)} serviços contratados \u00b7 valor dos serviços \u00f7 serviços`)
     + kpi("Contratos fechados", nf(rows.length), rs(soma(rows, vfec)) + " no recorte")
     + kpi("Serviços por contrato", rows.length ? nf(sv.length/rows.length, 2) : "—", "modalidades por contrato fechado");
 
@@ -7860,13 +8151,28 @@ function pgComModalidade(){
 
   const tot = sv.reduce((a,s) => a+s.valor, 0);
   const gm = agrupa(sv, s => s.nome, {v: s => s.valor}).sort((a,b) => b.v - a.v);
+  /* ---- conciliação com «Contratos fechados» ----
+     Esta tela soma os valores dos 1º/2º/3º serviços de cada contrato; a tela
+     Contratos fechados soma o Valor Final Fechado. Quando o contrato tem um
+     valor final maior do que a soma dos serviços lançados — serviço sem valor,
+     ajuste, arredondamento — a diferença aparecia como um buraco silencioso de
+     R$ 22.320 entre as duas telas. Agora ela é mostrada, nunca rateada. */
+  const contratado = soma(rows, vfec);
+  const naoAloc = contratado - tot;
   el("xm-kpis").innerHTML =
-      kpi("Valor contratado", rs(tot), `${nf(sv.length)} serviços`)
-    + kpi("Modalidades", nf(mods.length), "com contrato no recorte")
-    + kpi("Maior modalidade", gm.length ? gm[0].k : "—", gm.length ? rs(gm[0].v) + " · " + pct1(tot ? gm[0].v/tot : 0) : "");
-  el("xm-tab").innerHTML = tabela(["Modalidade","Serviços","Valor","% do valor"],
-    gm.map(x => [x.k, nf(x.n), rsC(x.v), pct1(tot ? x.v/tot : 0)]),
-    gm.length ? ["Total", nf(sv.length), rsC(tot), "100,0%"] : null);
+      kpi("Valor contratado", rs(contratado), `${nf(rows.length)} contratos no recorte`)
+    + kpi("Alocado por modalidade", rs(tot), `${nf(sv.length)} serviços \u00b7 ${pct1(contratado ? tot/contratado : 0)} do contratado`)
+    + kpi(naoAloc >= 0 ? "Não alocado por modalidade" : "Alocado acima do contrato",
+          rs(Math.abs(naoAloc)),
+          Math.abs(naoAloc) < 0.005 ? "concilia com Contratos fechados"
+            : "diferença entre o valor final do contrato e a soma dos serviços",
+          {fraco: true});
+  el("xm-tab").innerHTML = tabela(["Modalidade","Serviços","Valor","% do contratado"],
+    gm.map(x => [x.k, nf(x.n), G.rsF(x.v), pct1(contratado ? x.v/contratado : 0)])
+      .concat(Math.abs(naoAloc) >= 0.005
+        ? [["Não alocado por modalidade", "—", G.rsF(naoAloc), pct1(contratado ? naoAloc/contratado : 0)]]
+        : []),
+    gm.length ? ["Valor contratado", nf(sv.length), G.rsF(contratado), "100,0%"] : null);
 }
 
 /* ============================================================
@@ -8096,7 +8402,14 @@ const G = window.GRAF;
 const {kpi, tabela, esc, vazio, rs, pct1} = G;
 
 /* posições no pacote */
-const NOME = 0, LOC = 1, REC = 2, CUS = 3, IMP = 4, MC = 5, MG = 6, FALTA = 7;
+const NOME = 0, LOC = 1, REC = 2, CUS = 3, IMP = 4, MC = 5, MG = 6, FALTA = 7,
+      /* número da obra: coluna nova da exportação, no FIM do registro. Pacote
+         gravado antes dela não tem a posição 8 e segue abrindo, sem obra. */
+      OBRA = 8;
+/* o número vem dentro de um texto livre («G26190- CONSTRUTORA ATERPA...»),
+   igual ao do comercial: guardamos só o G seguido de 4 a 6 dígitos. */
+const soObraPM = v => { const m = /G\s*-?\s*(\d{4,6})/i.exec(String(v == null ? "" : v));
+                        return m ? "G" + m[1] : ""; };
 /* itens de receita: [simulação, serviço, descrição, unidade, qtd, valor unit., total] */
 const RS_ = 0, R_SRV = 1, R_DES = 2, R_UNI = 3, R_QTD = 4, R_VUN = 5, R_TOT = 6;
 /* itens de custo: [simulação, categoria, item, qtd, unid. qtd, base, unid. base,
@@ -8155,22 +8468,34 @@ function pgPreMargem(){
           : `custo e impostos previstos: ${rs(rec - mc)}`)
     + kpi("Margem média", pct1(rec ? mc / rec : 0), "margem de contribuição ÷ receita");
 
-  const cab = temCusto
+  /* a coluna de obra só aparece quando a exportação traz o número: pacote
+     antigo continua com a tabela de antes, sem coluna vazia */
+  const temObra = L.some(r => r[OBRA]);
+  const cab = (temObra ? ["Nº da obra"] : []).concat(temCusto
     ? ["Simulação", "Receita", "Custo", "Impostos", "Margem de contribuição", "Margem"]
-    : ["Simulação", "Receita", "Margem de contribuição", "Margem"];
-  el("pm-tab").innerHTML = tabela(cab,
+    : ["Simulação", "Receita", "Margem de contribuição", "Margem"]);
+  el("pm-tab").innerHTML = (temObra ? `<div class="tab-txt2">` : "") + tabela(cab,
     L.map((r, i) => {
       const nome = `<span data-pm="${i}"></span><b>${esc(r[NOME])}</b>`
         + `<span class="pm-loc">${esc(r[LOC])}${r[FALTA] ? ` · <b style="color:#c0392b">falta ${esc(r[FALTA])}</b>` : ""}</span>`;
       const marg = r[REC] ? pill(r[MG]) : "—";   /* sem receita não há margem a mostrar */
-      return temCusto
-        ? [nome, rs2(r[REC]), rs2(r[CUS] || 0), rs2(r[IMP] || 0), rs2(r[MC]), marg]
-        : [nome, rs2(r[REC]), rs2(r[MC]), marg];
+      const vals = temCusto
+        ? [rs2(r[REC]), rs2(r[CUS] || 0), rs2(r[IMP] || 0), rs2(r[MC]), marg]
+        : [rs2(r[REC]), rs2(r[MC]), marg];
+      if(!temObra) return [nome].concat(vals);
+      /* com obra, a primeira coluna é o número e a marca de clique vai nela */
+      const simul = `<b>${esc(r[NOME])}</b>`
+        + `<span class="pm-loc">${esc(r[LOC])}${r[FALTA] ? ` · <b style="color:#c0392b">falta ${esc(r[FALTA])}</b>` : ""}</span>`;
+      return [`<span data-pm="${i}"></span><b>${esc(r[OBRA] || "\u2014")}</b>`, simul].concat(vals);
     }),
-    temCusto
-      ? [`Total — ${nf(L.length)} simulações`, rs2(rec), rs2(cus), rs2(imp), rs2(mc), pill(rec ? mc / rec * 100 : 0)]
-      : [`Total — ${nf(L.length)} simulações`, rs2(rec), rs2(mc), pill(rec ? mc / rec * 100 : 0)],
-    {cru0: true});
+    (() => {
+      const nums = temCusto
+        ? [rs2(rec), rs2(cus), rs2(imp), rs2(mc), pill(rec ? mc / rec * 100 : 0)]
+        : [rs2(rec), rs2(mc), pill(rec ? mc / rec * 100 : 0)];
+      const rot = `Total \u2014 ${nf(L.length)} simula\u00e7\u00f5es`;
+      return temObra ? [rot, ""].concat(nums) : [rot].concat(nums);
+    })(),
+    {cru0: true}) + (temObra ? `</div>` : "");
 
   const cx = el("pm-tab");
   if(!cx.dataset.ligado){
@@ -8219,7 +8544,7 @@ function ficha(){
   box.innerHTML = `
     <div class="painel-cab">
       <div>
-        <h2>${esc(r[NOME])}</h2>
+        <h2>${esc(r[OBRA] ? r[OBRA] + " · " : "")}${esc(r[NOME])}</h2>
         <p class="hint">${esc(r[LOC])}${r[FALTA]
           ? ` · <b style="color:#c0392b">falta preencher: ${esc(r[FALTA])}</b>` : ""}</p>
       </div>
@@ -8320,7 +8645,10 @@ function montaCompleto(wb, nomeArq){
     onde.set(nome + "|" + loc, linhas.length);
     linhas.push([nome, loc, r2(nu(o["Receita (R$)"])), r2(nu(o["Custo total (R$)"])),
                  r2(nu(o["Impostos (R$)"])), r2(nu(o["Margem de Contribuição (R$)"])),
-                 r2(nu(o["Margem (%)"])), tx(o["Falta preencher"])]);
+                 r2(nu(o["Margem (%)"])), tx(o["Falta preencher"]),
+                 /* a coluna é opcional na conferência: exportação sem ela
+                    continua sendo aceita, só sem número de obra */
+                 soObraPM(o["Nº da obra"] ?? o["No da obra"] ?? o["Numero da obra"])]);
   });
   if(!linhas.length) throw new Error("nenhuma linha da aba «Resumo» tinha Simulação preenchida");
 
@@ -8793,7 +9121,147 @@ const CICLOS = [
   {id:"pag",   nome:"Nota → pagamento",   de: l => l.data_nf,    ate: l => l.data_recebimento, cor:"var(--s1)"},
   {id:"ciclo", nome:"Envio → pagamento",  de: l => l.data_envio, ate: l => l.data_recebimento, cor:"var(--s3)"},
 ];
-const mediana = xs => xs.length ? xs.slice().sort((a,b) => a-b)[Math.floor(xs.length/2)] : 0;
+/* mediana convencional: com quantidade par é a média dos dois centrais, não o
+   central de cima. Sem valor válido devolve null — quem chama decide como
+   mostrar a indisponibilidade, em vez de herdar um zero que parece resultado. */
+const mediana = xs => {
+  if(!xs || !xs.length) return null;
+  const a = xs.slice().sort((x, y) => x - y), m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+};
+/* ---------- documento fiscal x linha ----------
+   Uma nota pode cobrir mais de um serviço e por isso aparece em mais de uma
+   LINHA da planilha de medições. Contar linhas e chamar de «notas» inflava o
+   número: 24 linhas eram 21 notas em maio/2026. A chave do documento é o
+   número da nota junto do emissor/série quando houver; linha sem número de
+   nota conta como documento próprio, porque não dá para afirmar que é a mesma.
+   Nenhuma linha e nenhum valor são descartados: muda só o que se CONTA. */
+const chaveNota = l => {
+  const n = String(l.num_nf || "").trim();
+  if(!n) return "linha:" + l.id;
+  return "nf:" + [l.tipo_nf || "", n].join("|").toUpperCase();
+};
+const contaNotas = ls => new Set(ls.map(chaveNota)).size;
+/* Identificação do recorte de uma tela: todos os conjuntos de filtro ativos,
+   em ordem estável, mais o tamanho da base (versão dos dados). Muda o filtro,
+   muda a chave, e a tabela paginada volta para a primeira página. */
+function chaveRecorte(pg){
+  const inst = BARRAS[pg];
+  if(!inst) return pg + "|0";
+  const F = inst.atual();
+  const partes = Object.keys(F).sort().map(k => {
+    const v = F[k];
+    if(v && typeof v.size === "number") return k + ":" + [...v].sort().join(",");
+    return k + ":" + String(v);
+  });
+  return pg + "|" + MED.length + "|" + partes.join(";");
+}
+/* a estatística «por nota» não pode dar peso extra à nota dividida em serviços:
+   agrupa pela chave e devolve um registro por documento */
+/* Consolida as linhas de um mesmo documento num registro só, por REGRA e não
+   pela ordem em que as linhas aparecem: guardar «a primeira linha» fazia o
+   prazo mudar quando a base era reordenada. A regra é explícita:
+     - data da nota: a mais ANTIGA entre as linhas (a nota foi emitida uma vez);
+     - recebimento: o MAIS RECENTE (a nota só está quitada no último pagamento);
+     - valores: somados, porque são partes do mesmo documento.
+   Quando as linhas de um documento divergem na data da nota, isso é contado e
+   fica disponível em `divergentes`, para a tela poder dizer a cobertura em vez
+   de esconder a inconsistência. */
+const porNota = ls => {
+  const m = new Map();
+  for(const l of ls){
+    const k = chaveNota(l);
+    let o = m.get(k);
+    if(!o){
+      /* zera os campos somáveis: eles são acumulados abaixo, inclusive para a
+         primeira linha. Antes, valor_liquido ficava com o valor da PRIMEIRA
+         linha e as outras se perdiam — a nota de 60+40 virava 60 no gráfico e
+         40 se a ordem das linhas mudasse. */
+      o = {...l, _linhas: 0, _datasNf: new Set(), _obras: new Set(),
+           _parcial: false, _pagas: 0, _liqPago: 0, _encPago: 0,
+           _semLiq: 0, _atrasos: [], _semVenc: 0,
+           valor_aprovado: 0, valor_medido_rev: 0, valor_medido: 0,
+           valor_liquido: 0, liquido_encargos: 0, multa: 0, juros: 0,
+           data_nf: "", data_recebimento: "", data_rev: "", data_envio: "",
+           /* vencimento e pagamento são atributos de LINHA/PARCELA: herdá-los da
+              primeira linha fazia vence() comparar o último pagamento do
+              documento com o vencimento de uma parcela qualquer, e inverter a
+              ordem das linhas mudava a classificação de atraso. Ficam vazios no
+              documento; o atraso é apurado linha a linha, logo abaixo. */
+           data_pag_1: "", data_pag_nova: ""};
+      m.set(k, o);
+    }
+    o._linhas++;
+    /* somáveis: partes do mesmo documento. Percentuais e textos NÃO entram. */
+    o.valor_aprovado   += +l.valor_aprovado   || 0;
+    o.valor_medido_rev += +l.valor_medido_rev || 0;
+    o.valor_medido     += +l.valor_medido     || 0;
+    o.valor_liquido    += +l.valor_liquido    || 0;
+    o.liquido_encargos += +l.liquido_encargos || 0;
+    o.multa            += +l.multa            || 0;
+    o.juros            += +l.juros            || 0;
+    /* datas por regra, nunca pela ordem das linhas */
+    if(l.data_nf && (!o.data_nf || l.data_nf < o.data_nf)) o.data_nf = l.data_nf;
+    if(l.data_recebimento && (!o.data_recebimento || l.data_recebimento > o.data_recebimento))
+      o.data_recebimento = l.data_recebimento;
+    if(l.data_rev && (!o.data_rev || l.data_rev < o.data_rev)) o.data_rev = l.data_rev;
+    if(l.data_envio && (!o.data_envio || l.data_envio < o.data_envio)) o.data_envio = l.data_envio;
+    if(l.obra) o._obras.add(l.obra);
+    if(l.data_nf) o._datasNf.add(l.data_nf);
+    /* cobertura do valor líquido: campo ausente/nulo/inválido não é zero */
+    const vl = l.valor_liquido;
+    if(vl === null || vl === undefined || vl === "" || !isFinite(+vl)) o._semLiq++;
+    if(l.data_recebimento){
+      o._pagas++;
+      o._liqPago += +l.valor_liquido || 0;              /* parte já recebida */
+      o._encPago += (+l.multa || 0) + (+l.juros || 0);
+      /* atraso da PARCELA: cada linha contra o SEU vencimento. Sem vencimento
+         apurável, o atraso dela fica indisponível, não zero. */
+      /* vencimento é o combinado (data_pag_nova ou data_pag_1). A data de
+         EMISSÃO não é vencimento: usá-la como tal inventava atraso em toda nota
+         paga depois do dia em que foi emitida. Sem vencimento informado, o
+         atraso daquela parcela é indisponível e entra na cobertura. */
+      const vL = l.data_pag_nova || l.data_pag_1;
+      if(!vL) o._semVenc++;
+      else if(l.data_recebimento > vL) o._atrasos.push(dias(vL, l.data_recebimento));
+    }else{
+      o._parcial = true;                                 /* alguma linha em aberto */
+    }
+  }
+  return [...m.values()];
+};
+/* quantos documentos têm linhas com datas de nota divergentes entre si */
+const notasDivergentes = ls => porNota(ls).filter(o => o._datasNf.size > 1).length;
+/* leituras do documento, com a regra escrita e independente da ordem das linhas:
+   atrasou = ALGUMA parcela paga depois do próprio vencimento;
+   atraso  = o MAIOR entre as parcelas atrasadas;
+   quitado = todas as linhas pagas. Sem vencimento apurável, indisponível. */
+/* ---- estado INTEGRAL do documento ----
+   Qualquer recorte — data, serviço, obra, cliente — pode esconder linhas do
+   mesmo documento e fazer uma nota parcialmente paga parecer quitada. Para
+   decidir quitação, parcialidade e divergência, o documento é remontado a
+   partir da BASE INTEIRA, não do recorte. Os VALORES continuam vindo do
+   recorte: são perguntas diferentes e seguem separadas. */
+let IDX_NOTA = null;
+const linhasDoDoc = k => {
+  if(!IDX_NOTA){
+    IDX_NOTA = new Map();
+    for(const l of MED){
+      const c = chaveNota(l);
+      if(!IDX_NOTA.has(c)) IDX_NOTA.set(c, []);
+      IDX_NOTA.get(c).push(l);
+    }
+  }
+  return IDX_NOTA.get(k) || [];
+};
+const docsIntegrais = chaves => {
+  const ls = [];
+  for(const k of chaves) for(const l of linhasDoDoc(k)) ls.push(l);
+  return porNota(ls);
+};
+const docAtrasou = d => d._atrasos.length > 0;
+const docAtraso  = d => d._atrasos.length ? Math.max(...d._atrasos) : null;
+const docQuitado = d => !d._parcial && d._pagas > 0;
 function prazosDe(rows, c){
   return rows.map(l => {
     const a = c.de(l), b = c.ate(l);
@@ -8826,14 +9294,29 @@ function pgFinVisao(){
   const abertas = rows.filter(aberta);
   const emAberto = abertas.reduce((a, l) => a + vAberto(l), 0);
   const vencido = abertas.filter(l => vence(l) < HOJE).reduce((a, l) => a + vAberto(l), 0);
+  /* populações de cada fluxo, para o subtítulo não fingir que são um só */
+  const med2 = rows.filter(l => l.data_rev && no(l.data_rev) && (+l.valor_medido_rev || 0));
+  const fat2 = rows.filter(l => l.data_nf && no(l.data_nf) && (+l.valor_aprovado || 0));
+  const rec2 = rows.filter(l => l.data_recebimento && no(l.data_recebimento));
 
-  el("fv-sub").textContent = `${nf(rows.length)} medições no recorte`
+  /* rows é a base filtrada pelas DIMENSÕES; a data é aplicada medida a medida,
+     porque cada indicador desta tela tem a sua própria data. Dizer «medições no
+     recorte» sugeria que os quatro fluxos saem do mesmo conjunto. */
+  el("fv-sub").textContent = `${nf(med2.length)} medi\u00e7\u00f5es revisadas \u00b7 `
+    + `${nf(contaNotas(fat2))} notas \u00b7 ${nf(rec2.length)} recebimentos no recorte`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fv-kpis").innerHTML =
       kpi("Faturado", rs(fat), `medido ${rs(med)} no mesmo recorte`)
-    + kpi("Recebido", rs(rec), fat ? `${pct1(rec / fat)} do que foi faturado` : "—")
-    + kpi("A receber", rs(emAberto), `${nf(abertas.length)} notas em aberto · ${rs(vencido)} vencido`)
-    + kpi("A faturar", rs(neg), "medições em negociação");
+    /* NÃO é quitação das mesmas notas: são dois fluxos em datas diferentes, e o
+       recebido é líquido enquanto o faturado é o valor aprovado. Por isso o
+       rótulo diz exatamente o que a conta é — pode passar de 100% quando entra
+       dinheiro de nota de período anterior, e isso é informação, não erro.
+       A quitação por competência da nota está na tela Faturado x recebido. */
+    + kpi("Recebido", rs(rec), fat ? `${pct1(rec / fat)} \u2014 recebimentos do per\u00edodo \u00f7 faturamento do per\u00edodo` : "—")
+    + kpi("A receber", rs(emAberto),
+          `posi\u00e7\u00e3o de hoje \u00b7 ${nf(contaNotas(abertas))} notas em aberto \u00b7 ${rs(vencido)} vencido`,
+          {fraco: true})
+    + kpi("A faturar", rs(neg), "posi\u00e7\u00e3o de hoje \u00b7 medi\u00e7\u00f5es em negocia\u00e7\u00e3o", {fraco: true});
 
   /* os prazos saíram daqui: vivem na tela Ciclo operacional, para a mesma
      leitura não existir em dois lugares e começar a divergir. */
@@ -8898,11 +9381,12 @@ function pgFinMedicoes(){
   const lista = soSelecionadas(rows, pg, "medido", no, semana)
                 .sort((a, b) => b.data_rev.localeCompare(a.data_rev));
   const somaLista = lista.reduce((a, l) => a + (+l.valor_medido_rev || 0), 0);
-  el("fm-tab").innerHTML = tabela(
+  G.tabelaPag("fm-tab",
     ["Data", "Obra", "Cliente", "Serviço", "Tipo de medição", "Valor"],
-    lista.slice(0, 300).map(l => [brData(l.data_rev), l.obra, cliDe(l), l.servico,
-                                  l.tipo_medicao, rsC(+l.valor_medido_rev)]),
-    [`Total · ${nf(lista.length)} medições`, "", "", "", "", rsC(somaLista)]);
+    lista,
+    l => [brData(l.data_rev), l.obra, cliDe(l), l.servico, l.tipo_medicao, G.rsF(+l.valor_medido_rev)],
+    [`Total do recorte · ${nf(lista.length)} medições`, "", "", "", "", G.rsF(somaLista)],
+    {unidade: "medições", chaveRecorte: chaveRecorte(pg)});
 }
 
 /* ============================================================
@@ -8920,19 +9404,21 @@ function pgFinFatura(){
   const notas = rows.filter(l => l.data_nf && no(l.data_nf) && (+l.valor_aprovado || 0));
 
   /* prazo do envio da medição até a nota sair */
-  const pz = notas.map(l => (l.data_envio && l.data_nf >= l.data_envio)
+  /* um ponto por DOCUMENTO: a nota dividida em três serviços contava três vezes */
+  const pz = porNota(notas).map(l => (l.data_envio && l.data_nf >= l.data_envio)
                             ? dias(l.data_envio, l.data_nf) : null).filter(v => v !== null);
   const pzMedia = pz.length ? pz.reduce((a, v) => a + v, 0) / pz.length : 0;
 
   /* o terceiro cartão: a melhor semana do recorte — quanto foi e quando foi */
   const semFat = porSemana(rows, "faturado", no);
   const melhor = [...semFat.entries()].sort((a, b) => b[1] - a[1])[0];
-  const qtdMelhor = melhor ? notas.filter(l => semana(l.data_nf) === melhor[0]).length : 0;
+  const qtdMelhor = melhor ? contaNotas(notas.filter(l => semana(l.data_nf) === melhor[0])) : 0;
 
-  el("fj-sub").textContent = `${nf(notas.length)} notas emitidas`
+  const nDocs = contaNotas(notas);
+  el("fj-sub").textContent = `${nf(nDocs)} notas emitidas \u00b7 ${nf(notas.length)} linhas de servi\u00e7o`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fj-kpis").innerHTML =
-      kpi("Faturado", rs(tot), `${nf(notas.length)} notas emitidas`)
+      kpi("Faturado", rs(tot), `${nf(nDocs)} notas emitidas em ${nf(notas.length)} linhas de servi\u00e7o`)
     + kpi("Prazo da medição até a nota", pz.length ? nf(mediana(pz)) + " dias" : "—",
           pz.length ? `mediana de ${nf(pz.length)} notas · média ${nf(pzMedia, 1)} dias · do envio da medição até a emissão`
                     : "sem data de envio no recorte")
@@ -8955,11 +9441,13 @@ function pgFinFatura(){
   const lista = soSelecionadas(rows, pg, "faturado", no, semana, mes)
                 .sort((a, b) => b.data_nf.localeCompare(a.data_nf));
   const somaLista = lista.reduce((a, l) => a + (+l.valor_aprovado || 0), 0);
-  el("fj-tab").innerHTML = tabela(
+  G.tabelaPag("fj-tab",
     ["Data da nota", "Nota", "Obra", "Cliente", "Serviço", "Valor"],
-    lista.slice(0, 300).map(l => [brData(l.data_nf), l.num_nf || "—", l.obra, cliDe(l),
-                                  l.servico, rsC(+l.valor_aprovado)]),
-    [`Total · ${nf(lista.length)} notas`, "", "", "", "", rsC(somaLista)]);
+    lista,
+    l => [brData(l.data_nf), l.num_nf || "—", l.obra, cliDe(l), l.servico, G.rsF(+l.valor_aprovado)],
+    [`Total do recorte · ${nf(contaNotas(lista))} notas em ${nf(lista.length)} linhas`,
+     "", "", "", "", G.rsF(somaLista)],
+    {unidade: "linhas de serviço", chaveRecorte: chaveRecorte(pg)});
 }
 
 /* ============================================================
@@ -8974,14 +9462,25 @@ function pgFinReceb(){
   const pagas = rows.filter(l => l.data_recebimento && no(l.data_recebimento));
   const tot = pagas.reduce((a, l) => a + (+l.liquido_encargos || 0), 0);
   const mj  = pagas.reduce((a, l) => a + (+l.multa || 0) + (+l.juros || 0), 0);
-  const prazos = pagas.filter(l => l.data_nf && l.data_recebimento >= l.data_nf)
-                      .map(l => dias(l.data_nf, l.data_recebimento));
-  const prazoTipico = mediana(prazos);
+  /* O prazo é de QUITAÇÃO, então o documento precisa estar inteiramente pago —
+     e isso não se decide com as linhas já filtradas pela semana do pagamento.
+     O estado vem de todas as linhas do documento (docsReceb); os RECEBIMENTOS
+     do período continuam sendo as linhas de `pagas`, que é outra pergunta. */
+  /* Documentos remontados INTEIROS (inclusive as linhas ainda abertas, que o
+     filtro por data de pagamento eliminava) e, para entrar no prazo do período,
+     o ÚLTIMO pagamento precisa cair no recorte: ter recebido alguma parcela em
+     maio não quita a nota em maio. */
+  const chavesPagas = new Set(pagas.map(chaveNota));
+  const quitadosNo = docsIntegrais(chavesPagas)
+    .filter(d => docQuitado(d) && no(d.data_recebimento));
+  const prazos = quitadosNo.filter(d => d.data_nf && d.data_recebimento >= d.data_nf)
+                      .map(d => dias(d.data_nf, d.data_recebimento));
+  const prazoTipico = mediana(prazos);   /* null quando não há caso: o cartão já trata */
 
-  el("fr-sub").textContent = `${nf(pagas.length)} recebimentos`
+  el("fr-sub").textContent = `${nf(contaNotas(pagas))} notas pagas \u00b7 ${nf(pagas.length)} recebimentos`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fr-kpis").innerHTML =
-      kpi("Recebido", rs(tot), `${nf(pagas.length)} notas pagas`)
+      kpi("Recebido", rs(tot), `${nf(contaNotas(pagas))} notas pagas em ${nf(pagas.length)} recebimentos`)
     + kpi("Prazo típico", prazos.length ? nf(prazoTipico) + " dias" : "—",
           prazos.length ? `mediana de ${nf(prazos.length)} notas · média ${nf(prazos.reduce((a,v)=>a+v,0)/prazos.length, 1)} dias · da emissão da nota até o pagamento`
                         : "sem nota paga no recorte")
@@ -9008,18 +9507,27 @@ function pgFinReceb(){
     : gLinhas(semanas.map(k => { const r = rotuloSemana(k); return r.n + "/" + r.m; }),
         CICLOS.map(cl => ({
           nome: cl.nome, cor: cl.cor, fmt: v => nf(v) + " dias",
-          vals: semanas.map(k => mediana(prazosDe(pagas.filter(l => semana(l.data_recebimento) === k), cl)))
+          /* mesma unidade do cartão: um ponto por DOCUMENTO, não por linha */
+          /* semana sem prazo válido vira LACUNA na linha; «?? 0» dizia que o
+             prazo daquela semana foi de zero dias, o que é outra afirmação */
+          /* mesma população do cartão: documentos QUITADOS, pela semana do
+             último pagamento. Semana sem documento quitado vira lacuna. */
+          vals: semanas.map(k => mediana(prazosDe(
+                  quitadosNo.filter(d => semana(d.data_recebimento) === k), cl)))
         })), {h: 280});
   if(semanas.length >= 2) G.ligaDica(el("fr-prazo"));
 
   const lista = soSelecionadas(rows, pg, "recebido", no, semana, mes)
                 .sort((a, b) => b.data_recebimento.localeCompare(a.data_recebimento));
   const somaLista = lista.reduce((a, l) => a + (+l.liquido_encargos || 0), 0);
-  el("fr-tab").innerHTML = tabela(
+  G.tabelaPag("fr-tab",
     ["Data", "Obra", "Cliente", "Nota", "Tipo de medição", "Recebido"],
-    lista.slice(0, 300).map(l => [brData(l.data_recebimento), l.obra, cliDe(l),
-                                  l.num_nf || "—", l.tipo_medicao, rsC(+l.liquido_encargos)]),
-    [`Total · ${nf(lista.length)} recebimentos`, "", "", "", "", rsC(somaLista)]);
+    lista,
+    l => [brData(l.data_recebimento), l.obra, cliDe(l), l.num_nf || "—", l.tipo_medicao,
+          G.rsF(+l.liquido_encargos)],
+    [`Total do recorte · ${nf(contaNotas(lista))} notas em ${nf(lista.length)} recebimentos`,
+     "", "", "", "", G.rsF(somaLista)],
+    {unidade: "recebimentos", chaveRecorte: chaveRecorte(pg)});
 }
 
 /* ============================================================
@@ -9061,22 +9569,34 @@ function pgFinProg(){
   const acao = porSit("Processo Judicial");
   const duvidoso = porSit("Devedores Duvidosos");
   const normal = totVenc - protesto - acao - duvidoso;
-  const qtd = k => venc.filter(l => (l.status || "") === k).length;
+  /* por documento fiscal, não por linha: a mesma nota em três serviços é uma nota */
+  const qtd = k => contaNotas(venc.filter(l => (l.status || "") === k));
 
-  el("fp-sub").textContent = `${nf(emAberto.length)} notas emitidas e ainda não recebidas`
+  el("fp-sub").textContent = `${nf(contaNotas(emAberto))} notas emitidas e ainda não recebidas`
     + (FP_SEL ? ` · mostrando só ${FP_ROTULO[FP_SEL]}` : "");
 
   /* os cartões são botões: clicar filtra o gráfico, a tabela e o histórico;
      clicar de novo (ou no primeiro cartão) devolve tudo */
   const b = (id, ...a) => kpi(a[0], a[1], a[2], {sel: id, ativo: FP_SEL === id});
   el("fp-kpis").innerHTML =
-      b("", "Total em aberto", rs(tot), `${nf(emAberto.length)} notas · ${rs(tot - totVenc)} ainda no prazo`)
-    + b("venc", "Vencido total", rs(totVenc), `${nf(venc.length)} notas com prazo estourado`)
+      b("", "Total em aberto", rs(tot), `${nf(contaNotas(emAberto))} notas · ${rs(tot - totVenc)} ainda no prazo`)
+    + b("venc", "Vencido total", rs(totVenc), `${nf(contaNotas(venc))} notas com prazo estourado`)
     + b("normal", "Vencido em cobrança normal", rs(normal),
-          `${nf(venc.length - qtd("Protestado") - qtd("Processo Judicial") - qtd("Devedores Duvidosos"))} notas · é o que ainda se cobra direto`)
+          `${nf(contaNotas(venc.filter(l => !["Protestado","Processo Judicial","Devedores Duvidosos"]
+              .includes(l.status || ""))))} notas · é o que ainda se cobra direto`)
     + b("Protestado", "🏛️ Protestado", rs(protesto), `${nf(qtd("Protestado"))} notas em cartório`)
     + b("Processo Judicial", "⚖️ Processo judicial", rs(acao), `${nf(qtd("Processo Judicial"))} notas em ação`)
-    + b("Devedores Duvidosos", "🚩 Devedores duvidosos", rs(duvidoso), `${nf(qtd("Devedores Duvidosos"))} notas · maior atraso ${nf(pior)} dias`);
+    /* o «maior atraso» era global e aparecia dentro do cartão de devedores
+       duvidosos: categoria com zero nota exibia 471 dias de atraso, que é de
+       outra categoria. Agora o atraso é calculado DENTRO da categoria; vazia,
+       não há atraso calculável. */
+    + (() => {
+        const ls = venc.filter(l => (l.status || "") === "Devedores Duvidosos");
+        const piorDD = ls.reduce((a, l) => Math.max(a, dias(vence(l), HOJE)), 0);
+        return b("Devedores Duvidosos", "\u{1F6A9} Devedores duvidosos", rs(duvidoso),
+          ls.length ? `${nf(contaNotas(ls))} notas \u00b7 maior atraso ${nf(piorDD)} dias`
+                    : "nenhuma nota nesta categoria");
+      })();
 
   if(!el("fp-kpis").dataset.ligado){
     el("fp-kpis").dataset.ligado = "1";
@@ -9273,30 +9793,97 @@ function pgFinFatRec(){
   const {rows, no, anos} = recorte(pg);
   BARRAS[pg].pinta();
 
-  /* as notas do recorte, pela data de emissão */
-  const notas = rows.filter(l => l.data_nf && no(l.data_nf));
+  /* ---- estado do documento x recorte ----
+     Filtrar as LINHAS pela data antes de consolidar escondia a outra metade do
+     documento: a nota com uma linha em maio paga e outra em junho aberta virava
+     «quitada» ao filtrar maio, e a divergência de datas sumia. Agora o estado
+     (quitação, parcialidade, divergência) é apurado sobre TODAS as linhas do
+     documento, e o filtro de data é aplicado à COMPETÊNCIA consolidada — a data
+     de emissão mais antiga, convenção provisória sinalizada na tela. */
+  /* Os documentos do recorte são os que têm ALGUMA linha com data de emissão
+     aqui; o estado deles, porém, é remontado da base inteira, para que a linha
+     aberta — inclusive a que ainda não tem data de emissão — não desapareça e
+     não transforme a nota em quitada. */
+  const chavesNo = new Set(rows.filter(l => l.data_nf).map(chaveNota));
+  const docsTodos = docsIntegrais(chavesNo);
+  const docs = docsTodos.filter(d => no(d.data_nf));
+  const chavesDocs = new Set(docs.map(chaveNota));
+  const notas = [];
+  for(const k of chavesDocs) for(const l of linhasDoDoc(k)) notas.push(l);
+  /* linhas do documento sem data de emissão: entram no saldo, não na competência */
+  const semEmissao = notas.filter(l => !l.data_nf).length;
   const liq = l => +l.valor_liquido || 0;           // líquido: o que o cliente deve pagar
   const paga = l => !!l.data_recebimento;
 
-  const emitido = notas.reduce((a, l) => a + liq(l), 0);
-  const liquidado = notas.filter(paga).reduce((a, l) => a + liq(l), 0);
-  const encargos = notas.filter(paga).reduce((a, l) => a + (+l.multa || 0) + (+l.juros || 0), 0);
+  /* ---- três populações, três perguntas ----
+     emitido   = valor líquido de TODAS as linhas emitidas no recorte;
+     recebido  = valor líquido das linhas JÁ PAGAS (inclusive de nota que ainda
+                 tem outra linha em aberto — o dinheiro entrou);
+     quitadas  = documentos com TODAS as linhas pagas.
+     Antes, o gráfico exigia quitação completa para contar o valor, e o dinheiro
+     de nota parcialmente paga sumia da competência. */
+  const emitido   = docs.reduce((a, d) => a + liq(d), 0);
+  const liquidado = docs.reduce((a, d) => a + d._liqPago, 0);
+  const encargos  = docs.reduce((a, d) => a + d._encPago, 0);
+  const quitadas  = docs.filter(docQuitado).length;
+  const divergentes = docs.filter(d => d._datasNf.size > 1).length;
+  /* 3) cobertura do valor líquido: linha sem o campo não é linha de valor zero */
+  const semLiq = docs.reduce((a, d) => a + d._semLiq, 0);
+  const totLinhas = docs.reduce((a, d) => a + d._linhas, 0);
 
   el("ft-sub").textContent = (anos.length ? anos.join(", ") : "Todas as datas")
     + " · tudo medido pela competência da nota, em valor líquido";
   el("ft-kpis").innerHTML =
-      kpi("Emitido", rs(emitido), `${nf(notas.length)} notas no recorte`)
+      kpi("Emitido", rs(emitido), `${nf(contaNotas(notas))} notas em ${nf(notas.length)} linhas no recorte`)
     + kpi("Já recebido", rs(liquidado),
           emitido ? `${pct1(liquidado / emitido)} do valor emitido` : "—")
-    + kpi("Falta receber", rs(emitido - liquidado), `multa e juros à parte: ${rs(encargos)}`);
+    + kpi("Falta receber", rs(emitido - liquidado), `multa e juros à parte: ${rs(encargos)}`)
+    + kpi("Notas quitadas", nf(quitadas),
+          `de ${nf(contaNotas(notas))} emitidas \u00b7 documento com todas as linhas pagas`, {fraco: true});
+  const avisoDiv = el("ft-diverg");
+  if(avisoDiv){
+    const partes = [];
+    if(divergentes) partes.push(
+      `<b>${nf(divergentes)} ${divergentes === 1 ? "nota tem linhas com datas de emissão diferentes"
+        : "notas têm linhas com datas de emissão diferentes"}.</b> Nesses casos o painel adota a `
+      + `<b>data mais antiga</b> como competência — convenção do painel, ainda não confirmada como `
+      + `regra da Geoteste. Os valores não mudam; o que pode mudar é o mês em que a nota aparece.`);
+    if(semEmissao) partes.push(
+      `<b>${nf(semEmissao)} ${semEmissao === 1 ? "linha de nota não tem data de emissão"
+        : "linhas de nota não têm data de emissão"}.</b> Elas continuam no saldo e no estado do `
+      + `documento — não somem nem tornam a nota quitada —, mas não podem ser alocadas a uma `
+      + `competência. A competência da nota segue a data mais antiga entre as linhas que têm data.`);
+    const semVenc = docs.reduce((a, d) => a + d._semVenc, 0);
+    const pagasTot = docs.reduce((a, d) => a + d._pagas, 0);
+    if(semVenc) partes.push(
+      `<b>${nf(semVenc)} de ${nf(pagasTot)} parcelas pagas não têm vencimento informado</b> `
+      + `(${pct1(pagasTot ? semVenc/pagasTot : 0)}): para elas o atraso é <b>indisponível</b>. `
+      + `O painel não usa a data de emissão como vencimento.`);
+    if(semLiq) partes.push(
+      `<b>${nf(semLiq)} de ${nf(totLinhas)} linhas não têm valor líquido preenchido</b> `
+      + `(${pct1(totLinhas ? semLiq/totLinhas : 0)}). Elas entram nas contagens, mas não somam valor: `
+      + `os totais acima cobrem <b>${pct1(totLinhas ? (totLinhas-semLiq)/totLinhas : 0)}</b> das linhas. `
+      + `Campo ausente não é o mesmo que valor zero, e o painel não substitui por outro campo.`);
+    avisoDiv.innerHTML = partes.join("<br>");
+  }
 
   /* por competência: de cada mês de emissão, quanto já voltou */
+  /* uma linha por DOCUMENTO: a competência conta notas, não linhas de serviço.
+     Os valores não mudam — somar os documentos consolidados dá o mesmo total
+     de somar as linhas. «Recebidas» passa a significar nota inteiramente
+     quitada; nota com alguma linha ainda sem pagamento conta como pendente. */
+  /* a competência do documento é o mês da sua data de emissão mais antiga —
+     convenção adotada aqui, sinalizada abaixo quando há datas divergentes.
+     Valor e contagem vêm da MESMA população (documentos), então cartões,
+     gráfico, acumulado e tabela fecham entre si. */
   const porComp = new Map();
-  notas.forEach(l => {
-    const k = mes(l.data_nf);
+  docs.forEach(d => {
+    const k = mes(d.data_nf);
     const o = porComp.get(k) || {n: 0, pg: 0, v: 0, vpg: 0};
-    o.n++; o.v += liq(l);
-    if(paga(l)){ o.pg++; o.vpg += liq(l); }
+    o.n++;
+    o.v += liq(d);                 /* soma das linhas do documento */
+    o.vpg += d._liqPago;           /* soma das linhas já pagas */
+    if(docQuitado(d)) o.pg++;      /* todas as linhas pagas, inclusive fora do mês */
     porComp.set(k, o);
   });
   const mm = [...porComp.keys()].sort();
@@ -9331,13 +9918,17 @@ function pgFinFatRec(){
 
   const sf = selDe(pg);
   el("ft-tab").innerHTML = tabela(
-    ["Competência", "Notas", "Recebidas", "Emitido", "Recebido", "% do valor"],
+    ["Competência", "Notas", "Quitadas", "Emitido", "Recebido", "% do valor"],
     mm.filter(m => !sf.size || sf.has(m)).slice().reverse().map(m => {
       const o = porComp.get(m);
       return [MES[+m.slice(5,7)-1] + "/" + m.slice(0,4), nf(o.n), nf(o.pg),
               rsC(o.v), rsC(o.vpg), o.v ? pct1(o.vpg / o.v) : "—"];
     }),
-    ["Total", nf(notas.length), nf(notas.filter(paga).length), rsC(emitido), rsC(liquidado),
+    /* o rodapé é o TOTAL DO RECORTE, com a mesma definição das linhas: notas
+       emitidas e notas integralmente quitadas. Antes ele contava «nota com
+       algum pagamento», que é outra coisa do que as linhas mostravam. */
+    [sf.size ? "Total do recorte (seleção afeta só as linhas acima)" : "Total",
+     nf(contaNotas(notas)), nf(quitadas), rsC(emitido), rsC(liquidado),
      emitido ? pct1(liquidado / emitido) : "—"]);
 }
 
@@ -9438,9 +10029,14 @@ function pgFinMeta(){
   el("fg-kpis").innerHTML =
       kpi("Meta acumulada", rs(meta), `até ${brData(corte)}`)
     + kpi("Faturado", rs(fat), `${nf(mm.length)} meses no acumulado`)
-    + kpi("Percentual da meta",
-          meta ? `<span style="color:${cor}">${(desvio >= 0 ? "+" : "") + nf(desvio * 100, 1)}%</span>` : "—",
-          meta ? `<span style="color:${cor}">${desvio >= 0 ? "acima da meta" : "abaixo da meta"}</span>`
+    /* Atingimento é realizado ÷ meta; desvio é a diferença. O cartão mostrava
+       -24,1% chamando de «percentual da meta», o que se lê como atingimento de
+       -24% em vez dos 75,9% reais. Agora são dois números, cada um com o seu
+       nome, e a mesma distinção vale no painel inteiro. */
+    + kpi("Atingimento da meta",
+          meta ? `<span style="color:${cor}">${nf(fat / meta * 100, 1)}%</span>` : "—",
+          meta ? `<span style="color:${cor}">desvio de ${(desvio >= 0 ? "+" : "") + nf(desvio * 100, 1)}% `
+                 + `\u2014 ${desvio >= 0 ? "acima" : "abaixo"} da meta</span>`
                : "sem meta cadastrada no recorte");
 
   if(!meta){
@@ -9508,21 +10104,35 @@ function pgFinClientes(){
     jur: l => judicial(l) ? 1 : 0,
   }).sort((a, b) => b.fat - a.fat);
 
+  /* notas (documentos) por cliente: agrupa devolve LINHAS em .n, e a coluna
+     da tabela se chama «Notas» */
+  const docsCli = new Map();
+  for(const c of cli) docsCli.set(c.k, contaNotas(notas.filter(l => cliDe(l) === c.k)));
   /* quantas obras distintas cada grupo tem, para a tabela mostrar */
   const obrasDe = new Map(), prazoCli = new Map(), atrasoCli = new Map();
+  /* OBRAS vêm das LINHAS: uma nota pode cobrir serviços em duas obras, e o
+     documento consolidado guarda só uma — contar obras sobre ele perderia a
+     outra. O conjunto de obras do documento fica em _obras para quem precisar. */
   notas.forEach(l => {
     const k = cliDe(l);
     if(!obrasDe.has(k)) obrasDe.set(k, new Set());
     obrasDe.get(k).add(l.obra || "—");
-    if(l.data_recebimento && l.data_nf && l.data_recebimento >= l.data_nf){
+  });
+  /* Prazo «paga em»: por DOCUMENTO INTEIRAMENTE QUITADO — da emissão mais antiga
+     ao último pagamento. Nota ainda parcial não tem prazo de quitação.
+     Atraso: apurado parcela a parcela dentro do documento (cada linha contra o
+     SEU vencimento) e consolidado pelo maior. Nenhuma das duas leituras depende
+     da ordem das linhas. */
+  porNota(notas).forEach(d => {
+    const k = cliDe(d);
+    if(docQuitado(d) && d.data_nf && d.data_recebimento >= d.data_nf){
       if(!prazoCli.has(k)) prazoCli.set(k, []);
-      prazoCli.get(k).push(dias(l.data_nf, l.data_recebimento));
+      prazoCli.get(k).push(dias(d.data_nf, d.data_recebimento));
     }
-    /* já atrasou: nota paga DEPOIS do vencimento combinado */
-    const v = vence(l);
-    if(v && l.data_recebimento && l.data_recebimento > v){
+    const at = docAtraso(d);
+    if(at !== null){
       if(!atrasoCli.has(k)) atrasoCli.set(k, []);
-      atrasoCli.get(k).push(dias(v, l.data_recebimento));
+      atrasoCli.get(k).push(at);
     }
   });
 
@@ -9531,7 +10141,7 @@ function pgFinClientes(){
   el("fk-sub").textContent = `${nf(cli.length)} clientes com nota emitida`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fk-kpis").innerHTML =
-      kpi("Clientes", nf(cli.length), `${nf(notas.length)} notas · ${rs(tot)} faturados`)
+      kpi("Clientes", nf(cli.length), `${nf(contaNotas(notas))} notas · ${rs(tot)} faturados`)
     + kpi("Maior cliente", cli.length ? pct1(parte(1)) : "—",
           cli.length ? `${cli[0].k} · ${rs(cli[0].fat)}` : "—")
     + kpi("Os 5 maiores", cli.length ? pct1(parte(5)) : "—", "do faturamento do recorte")
@@ -9549,15 +10159,15 @@ function pgFinClientes(){
      "Vencido", "Paga em", "Já atrasou?"],
     cli.map(c => {
       const xs = prazoCli.get(c.k) || [], at = atrasoCli.get(c.k) || [];
-      return [c.k, nf((obrasDe.get(c.k) || new Set()).size), nf(c.n),
+      return [c.k, nf((obrasDe.get(c.k) || new Set()).size), nf(docsCli.get(c.k) || 0),
               rsC(c.fat), pct1(tot ? c.fat/tot : 0), rsC(c.rec),
               c.ab ? rsC(c.ab) : "—",
               c.vc ? `<span class="bad bad-v" title="saldo vencido">!</span> ${rsC(c.vc)}` : "—",
-              xs.length ? nf(mediana(xs)) + " dias" : "—",
+              xs.length ? nf(mediana(xs)) + " dias" : "\u2014",
               at.length ? `${nf(at.length)}× · até ${nf(Math.max(...at))} dias`
                         : (xs.length ? "nunca" : "—")];
     }),
-    [`Total · ${nf(cli.length)} clientes`, "", nf(notas.length), rsC(tot), "100,0%",
+    [`Total · ${nf(cli.length)} clientes`, "", nf(contaNotas(notas)), rsC(tot), "100,0%",
      rsC(cli.reduce((a,c) => a + c.rec, 0)), rsC(cli.reduce((a,c) => a + c.ab, 0)),
      rsC(cli.reduce((a,c) => a + c.vc, 0)), "", ""]);
 }
@@ -9590,14 +10200,29 @@ function pgFinDesconto(){
     + kpi("Perda total", rs(bruto - rev + revNf - apr),
           bruto ? `${pct1(bruto ? (bruto - rev + revNf - apr) / bruto : 0)} do que saiu de campo` : "—");
 
+  /* A terceira barra trocava de população: «bruto» e «revisado» somavam TODAS
+     as medições revisadas, enquanto «aprovado» somava só as que já viraram nota.
+     A queda desenhada parecia desconto, mas a maior parte dela é medição que
+     ainda não foi faturada — o desconto de aprovação de verdade é R$ 611.
+     Agora as duas primeiras barras seguem a população inteira e a comparação de
+     aprovação é feita entre iguais, com o pendente mostrado como o que é. */
+  const revSemNf = rev - revNf;
   el("fd-funil").innerHTML = gBarras([
-      {rot: "Medido bruto", val: bruto, txt: rsC(bruto), cor: "var(--s4)"},
-      {rot: "Revisado",     val: rev,   txt: rsC(rev),   cor: "var(--s2)"},
-      {rot: "Aprovado",     val: apr,   txt: rsC(apr),   cor: "var(--s1)"},
-    ], {bw: 56, gap: 18, h: 250, base: 48,
+      {rot: "Medido bruto",   val: bruto,  txt: rsC(bruto),  cor: "var(--s4)"},
+      {rot: "Revisado",       val: rev,    txt: rsC(rev),    cor: "var(--s2)"},
+      {rot: "Revisado c/ nota",val: revNf, txt: rsC(revNf),  cor: "#7b61c9"},
+      {rot: "Aprovado",       val: apr,    txt: rsC(apr),    cor: "var(--s1)"},
+    ], {bw: 50, gap: 16, h: 250, base: 48,
         legenda: [{nome:"Medido em campo", cor:"var(--s4)"},
                   {nome:"Depois da revisão", cor:"var(--s2)"},
+                  {nome:"Revisado que já virou nota", cor:"#7b61c9"},
                   {nome:"Aprovado na nota", cor:"var(--s1)"}]});
+  const avisoFd = el("fd-pend");
+  if(avisoFd) avisoFd.innerHTML = revSemNf > 0
+    ? `Entre <b>Revisado</b> e <b>Revisado c/ nota</b> há <b>${rs(revSemNf)}</b> de medição `
+      + `revisada que <b>ainda não virou nota</b> — é pendência de faturamento, não desconto. `
+      + `O desconto de aprovação é a diferença das duas últimas barras: <b>${rs(revNf - apr)}</b>.`
+    : "";
 
   const srv = agrupa(med, l => l.servico || "—", {
     b: l => +l.valor_medido || 0, r: l => +l.valor_medido_rev || 0,
@@ -9809,6 +10434,16 @@ function pgPanoramaGeral(){
       const fech = comCon.reduce((a, o) => a + mapaCon.get(o.ob).fechado, 0);
       const feito = comCon.reduce((a, o) => a + o.prod, 0);
       const dif = fech - feito;
+      /* o saldo líquido escondia a compensação entre obras: obra que produziu
+         acima do contrato abatia obra que ainda tem saldo a produzir, e o
+         número final não era nem uma coisa nem outra. Agora os dois lados
+         aparecem, obra a obra. */
+      let pend = 0, exced = 0, nPend = 0, nExced = 0;
+      for(const o of comCon){
+        const d = mapaCon.get(o.ob).fechado - o.prod;
+        if(d > 0.005){ pend += d; nPend++; }
+        else if(d < -0.005){ exced += -d; nExced++; }
+      }
       const semCon = obras.length - comCon.length;
       el("pn-contrato-p").innerHTML = `Aqui a conta é por OBRA, não por data de assinatura: `
         + `para cada obra que teve movimento no recorte, o contrato <b>inteiro</b> dela — `
@@ -9818,12 +10453,16 @@ function pgPanoramaGeral(){
         + `${comCon.length === 1 ? "obra do recorte tem" : "obras do recorte têm"} contrato `
         + `localizado no comercial${semCon ? `; ${nf(semCon)} ficaram de fora por não ter `
         + `o número da obra lançado lá` : ""}.`;
+      el("pn-contrato-k").className = "grade g5";
       el("pn-contrato-k").innerHTML =
           kpi("Contratos destas obras", rs(fech),
               `${nf(comCon.length)} obras \u00b7 contrato inteiro, de qualquer data`)
         + kpi("Já produzido", rs(feito), "destas obras, desde o começo delas")
-        + kpi(dif >= 0 ? "Falta produzir" : "Produzido acima do contrato", rs(Math.abs(dif)),
-              dif >= 0 ? "do que foi contratado" : "aditivos ou serviço além do previsto")
+        + kpi("Saldo a produzir", rs(pend),
+              `${nf(nPend)} ${nPend === 1 ? "obra ainda não entregou" : "obras ainda não entregaram"} todo o contrato`)
+        + kpi("Produzido acima do contrato", rs(exced),
+              `${nf(nExced)} ${nExced === 1 ? "obra passou" : "obras passaram"} do contratado \u00b7 aditivo ou serviço a mais`,
+              {fraco: true})
         + kpi("Do contrato já produzido", fech ? pct1(feito/fech) : "—", "quanto do contratado virou serviço");
     }
   }
