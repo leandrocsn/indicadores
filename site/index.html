@@ -384,6 +384,14 @@ body.menu-fechado .nav{justify-content:center; padding:9px 0}
   display:flex; align-items:center; justify-content:center; flex:0 0 auto;
 }
 .hamb:hover{background:var(--surface-2); color:var(--ink)}
+/* faixa de estado de módulo que falhou ao carregar */
+.carga-aviso{
+  display:flex; gap:10px; align-items:flex-start; margin:0 0 14px; padding:11px 13px;
+  border-radius:10px; border:1px solid #c0392b; background:rgba(192,57,43,.08);
+  color:var(--ink); font-size:12px; line-height:1.5;
+}
+.carga-aviso b{color:#c0392b}
+
 /* ---------- ajuda contextual ----------
    Cada painel trazia um parágrafo metodológico fixo embaixo do título. São
    explicações necessárias, mas não para ler toda vez: viram um botão «?» ao
@@ -404,6 +412,10 @@ body.menu-fechado .nav{justify-content:center; padding:9px 0}
   color:var(--ink-2); font-size:12px; line-height:1.5;
 }
 .ajuda-txt[hidden]{display:none}
+/* marca de valor com cobertura parcial, ao lado do número */
+.tag-par{display:inline-block; margin-left:6px; padding:1px 6px; border-radius:999px;
+  background:var(--surface-3); color:var(--ink-2); font-family:"IBM Plex Sans",sans-serif;
+  font-size:10px; font-weight:600; letter-spacing:.01em; vertical-align:middle}
 /* barra de paginação das tabelas de detalhe */
 .pagbar{display:flex; align-items:center; justify-content:space-between; gap:12px;
   flex-wrap:wrap; margin:0 0 8px; font-size:11.5px; color:var(--ink-2)}
@@ -1677,6 +1689,7 @@ body.escolhendo{overflow:hidden}
         <h1>Pré-margem</h1>
         <p>Simulações feitas no sistema comercial antes de a obra começar. Clique numa linha para ver o retrato daquela simulação.</p>
       </div></div>
+      <p class="hint fica" id="pm-qualidade" hidden></p>
       <div class="grade g4" id="pm-kpis"></div>
       <section class="painel" id="pm-ficha" hidden></section>
       <div class="painel">
@@ -6687,14 +6700,59 @@ const numero = v => typeof v === "number" && isFinite(v) ? Math.round(v * 1e6) /
 /* igual ao numero(), mas devolve null quando não há número: distingue o zero
    legítimo da célula vazia, do campo ausente e do conteúdo inválido. Aceita
    número em texto («1.234,50»), que é o que a planilha às vezes traz. */
+/* Converte para número preservando a AUSÊNCIA, e sem mexer na ordem de
+   grandeza. Número nativo passa direto. Em texto:
+     - vírgula e ponto juntos: manda o separador que vier por ÚLTIMO
+       («1.234,50» → 1234,5 ; «1,234.50» → 1234,5);
+     - só vírgula: decimal brasileiro («1234,50» → 1234,5);
+     - só ponto, uma vez e sem 3 dígitos depois: decimal («1234.50» → 1234,5);
+     - só ponto, em grupos de 3 («1.234.567»): milhar → 1234567;
+     - «1.234» é ambíguo (mil duzentos e trinta e quatro ou 1,234?): não se
+       adivinha, fica ausente;
+     - qualquer outra coisa («1.2.3», «n/d»): ausente.
+   Nada aqui arredonda nem multiplica por engano: ou o formato é inequívoco, ou
+   o valor é declarado ausente e entra na cobertura. */
 const numeroOuNulo = v => {
   if(v === null || v === undefined) return null;
   if(typeof v === "number") return isFinite(v) ? Math.round(v * 1e6) / 1e6 : null;
-  const t = String(v).trim();
+  let t = String(v).trim();
   if(!t) return null;
-  const n = Number(t.replace(/\./g, "").replace(",", "."));
-  return isFinite(n) ? Math.round(n * 1e6) / 1e6 : null;
+  t = t.replace(/\s|R\$/gi, "");
+  if(!t) return null;
+  const neg = /^-/.test(t);
+  t = t.replace(/^[-+]/, "");
+  if(!/^[\d.,]+$/.test(t)) return null;
+  const temP = t.includes("."), temV = t.includes(",");
+  let limpo;
+  if(temP && temV){
+    const dec = t.lastIndexOf(",") > t.lastIndexOf(".") ? "," : ".";
+    const mil = dec === "," ? "." : ",";
+    if(t.split(dec).length > 2) return null;            /* dois decimais: inválido */
+    const [ini, fim] = t.split(dec);
+    const grupos = ini.split(mil);
+    if(grupos.length > 1 && (grupos[0].length > 3 || grupos.slice(1).some(g => g.length !== 3)))
+      return null;
+    limpo = grupos.join("") + "." + fim;
+  }else if(temV){
+    if(t.split(",").length > 2) return null;
+    limpo = t.replace(",", ".");
+  }else if(temP){
+    const g = t.split(".");
+    if(g.length === 2){
+      if(g[1].length === 3) return null;                /* «1.234»: ambíguo */
+      limpo = g.join(".");
+    }else{
+      if(g[0].length > 3 || g.slice(1).some(x => x.length !== 3)) return null;
+      limpo = g.join("");                               /* milhar: 1.234.567 */
+    }
+  }else{
+    limpo = t;
+  }
+  const n = Number(limpo);
+  if(!isFinite(n)) return null;
+  return Math.round((neg ? -n : n) * 1e6) / 1e6;
 };
+
 
 /* data virada para AAAA-MM-DD. Célula de data vazia no Excel chega como 1899/1900:
    isso não é data, é lixo de formatação, e vira vazio. */
@@ -8456,6 +8514,31 @@ function pgPreMargem(){
   const mc  = L.reduce((a, r) => a + r[MC], 0);
   const cus = L.reduce((a, r) => a + (r[CUS] || 0), 0);
   const imp = L.reduce((a, r) => a + (r[IMP] || 0), 0);
+  /* ---- qualidade dos vínculos, na consulta ----
+     O aviso de itens sem vínculo e de identidades repetidas vivia só no estado
+     transitório da importação. Depois de salvar e reabrir, a diretoria via uma
+     ficha incompleta sem saber que era incompleta. Agora o pacote carrega esses
+     números e a tela os mostra. */
+  const cxQual = el("pm-qualidade");
+  if(cxQual){
+    const avisos = [];
+    if(pac.ambiguas) avisos.push(`<b>${nf(pac.ambiguas)} ${pac.ambiguas === 1
+        ? "simulação com identidade repetida" : "simulações com identidade repetida"}</b> `
+      + `(mesmo nome, local e obra): ${nf(pac.itensAmbiguos || 0)} itens não foram associados, `
+      + `para não irem para a simulação errada. As fichas dessas simulações estão incompletas.`);
+    if(pac.soltas) avisos.push(`<b>${nf(pac.soltas)} itens sem simulação correspondente</b> `
+      + `no arquivo importado: eles não aparecem em nenhuma ficha.`);
+    if(pac.completo){
+      const semItens = L.filter((r, i) => (r[REC] || r[CUS])
+        && !(pac.rec || []).some(x => x[RS_] === i) && !(pac.cus || []).some(x => x[CS_] === i)).length;
+      if(semItens) avisos.push(`<b>${nf(semItens)} ${semItens === 1
+          ? "simulação tem resumo mas nenhum item detalhado"
+          : "simulações têm resumo mas nenhum item detalhado"}</b>: a ficha delas mostra `
+        + `o resumo, não o detalhe — ausência de detalhe não confirma o resumo.`);
+    }
+    cxQual.innerHTML = avisos.join("<br>");
+    cxQual.hidden = !avisos.length;
+  }
   const locais = new Set(L.map(r => r[LOC])).size;
   const pend = L.filter(r => r[FALTA]).length;
 
@@ -8527,7 +8610,11 @@ function ficha(){
   const temCusto = r[CUS] !== null && r[CUS] !== undefined;
   const itensR = (pac.rec || []).filter(x => x[RS_] === SEL);
   const itensC = (pac.cus || []).filter(x => x[CS_] === SEL);
-  const cus = r[CUS] || (r[REC] - r[MC]);
+  /* custo ZERO é custo zero. «r[CUS] ||» caía no recuo e mostrava receita menos
+     margem — que inclui imposto: receita 100, custo 0, imposto 10, margem 90
+     aparecia como custo 10. O recuo agora só vale quando o campo não existe,
+     que é o caso do pacote antigo (resumido), onde custo não era gravado. */
+  const cus = temCusto ? r[CUS] : (r[REC] - r[MC]);
 
   /* as oito contas, pela soma dos próprios itens: assim a ficha não depende
      de o resumo e o detalhe estarem em versões diferentes */
@@ -8637,12 +8724,26 @@ function montaCompleto(wb, nomeArq){
   if(receita.length) confere(receita, ["Simulação", "Local", "Total (R$)"], "Receita");
   if(custos.length)  confere(custos,  ["Simulação", "Local", "Categoria", "Item", "Total (R$)"], "Custos detalhados");
 
-  const linhas = [], onde = new Map();
+  /* ---- identidade da simulação ----
+     Vincular as abas por Simulação + Local fazia o segundo registro sobrescrever
+     o primeiro quando a combinação se repetia: duas obras com o mesmo nome e
+     cidade e TODOS os itens caíam na última, sem aviso. A chave passa a incluir
+     o número da obra, que agora existe nas três abas. Obra sozinha não serve:
+     a mesma obra pode ter várias simulações. E chave repetida mesmo assim não é
+     adivinhada — fica marcada como AMBÍGUA e os itens dela não são associados a
+     ninguém, com o número de registros informado. Arquivo antigo, sem a coluna,
+     continua funcionando: a chave vira Simulação + Local, como era. */
+  const chaveSim = o => [tx(o["Simulação"]), tx(o["Local"]),
+                         soObraPM(o["Nº da obra"] ?? o["No da obra"] ?? o["Numero da obra"])]
+                        .join("|");
+  const linhas = [], onde = new Map(), ambiguas = new Set();
   resumo.forEach(o => {
     const nome = tx(o["Simulação"]);
     if(!nome) return;
     const loc = tx(o["Local"]);
-    onde.set(nome + "|" + loc, linhas.length);
+    const ch = chaveSim(o);
+    if(onde.has(ch)) ambiguas.add(ch);       /* duas simulações com a mesma identidade */
+    else onde.set(ch, linhas.length);
     linhas.push([nome, loc, r2(nu(o["Receita (R$)"])), r2(nu(o["Custo total (R$)"])),
                  r2(nu(o["Impostos (R$)"])), r2(nu(o["Margem de Contribuição (R$)"])),
                  r2(nu(o["Margem (%)"])), tx(o["Falta preencher"]),
@@ -8652,24 +8753,29 @@ function montaCompleto(wb, nomeArq){
   });
   if(!linhas.length) throw new Error("nenhuma linha da aba «Resumo» tinha Simulação preenchida");
 
-  const idx = o => onde.get(tx(o["Simulação"]) + "|" + tx(o["Local"]));
+  const idx = o => { const ch = chaveSim(o);
+                     return ambiguas.has(ch) ? undefined : onde.get(ch); };
   const rec = [], cus = [];
-  let soltas = 0;
+  let soltas = 0, porAmbiguidade = 0;
+  const conta = o => { if(ambiguas.has(chaveSim(o))) porAmbiguidade++; else soltas++; };
   receita.forEach(o => {
     const i = idx(o);
-    if(i === undefined){ soltas++; return; }
+    if(i === undefined){ conta(o); return; }
     rec.push([i, tx(o["Serviço"]), tx(o["Descrição"]), tx(o["Unidade"]),
               nuN(o["Quantidade"]), r2(nu(o["Valor unit."])), r2(nu(o["Total (R$)"]))]);
   });
   custos.forEach(o => {
     const i = idx(o);
-    if(i === undefined){ soltas++; return; }
+    if(i === undefined){ conta(o); return; }
     cus.push([i, tx(o["Categoria"]), tx(o["Item"]), nuN(o["Qtd."]), tx(o["Unid. qtd."]),
               nuN(o["Base"]), tx(o["Unid. base"]), r2(nu(o["Valor unit."])), tx(o["Unid. valor"]),
               r2(nu(o["Total (R$)"])), r2(nu(o["% do custo"])),
               tx(o["Alterado na simulação"]), tx(o["Faltando"])]);
   });
-  return {arquivo: nomeArq, completo: true, linhas, rec, cus, soltas};
+  return {arquivo: nomeArq, completo: true, linhas, rec, cus, soltas,
+          /* quantas identidades se repetiram e quantos itens ficaram sem vínculo
+             por causa disso — a tela avisa em vez de associar errado */
+          ambiguas: ambiguas.size, itensAmbiguos: porAmbiguidade};
 }
 
 /* a exportação resumida antiga, de aba única */
@@ -8754,6 +8860,10 @@ function pinta(){
       + (p.completo ? ` · ${nf(p.rec.length)} itens de receita e ${nf(p.cus.length)} de custo`
                     : " · exportação resumida, sem os itens do cálculo")
       + (p.soltas ? ` · ${nf(p.soltas)} itens sem simulação correspondente` : "")
+      + (p.ambiguas ? ` · \u26a0 ${nf(p.ambiguas)} ${p.ambiguas === 1
+            ? "simulação com identidade repetida" : "simulações com identidade repetida"}`
+          + ` (mesma obra, nome e local): ${nf(p.itensAmbiguos || 0)} itens não foram associados,`
+          + ` para não irem para a simulação errada` : "")
       + `</span>`
       + `<button class="btn limpar" type="button" data-pmlimpa>remover este envio</button>`;
   }
@@ -8989,8 +9099,31 @@ function oficialDe(nome){
 
 const cliDe = l => CAD_OBRA.get(obraBase(l.obra)) || oficialDe(grupoCli(l.cliente));
 const emNegociacao = l => /^em negocia/i.test(l.situacao || "");
-const vAberto = l => +l.liquido_encargos || +l.valor_liquido || 0;
-const vence   = l => l.data_pag_nova || l.data_pag_1 || l.data_nf;
+/* ---- saldo em aberto ----
+   «|| 0» tratava um líquido com encargos legitimamente ZERO como ausência e
+   caía no valor líquido: nota com encargos zerados e principal 60 virava 60 de
+   saldo. A escolha agora é por PRESENÇA e validade do campo, preservando zero
+   e valores negativos. O recuo para valor_liquido só vale quando o campo de
+   encargos não existe na linha. */
+const numOk = v => v !== null && v !== undefined && v !== "" && isFinite(+v);
+/* vAberto só é chamado em linha ABERTA, e aí o que o cliente ainda deve é o
+   PRINCIPAL LÍQUIDO. «liquido_encargos» é o que ENTROU no caixa — numa linha
+   aberta ele vale zero por definição, e a regra antiga («|| valor_liquido»)
+   acertava o resultado por acidente, tratando esse zero como ausência. Agora a
+   ordem é explícita: principal líquido quando existe; só na falta dele o
+   líquido com encargos; zero legítimo preservado nos dois casos; sem nenhum
+   dos dois, indisponível (0) e contado em vAbertoSemValor. */
+const vAberto = l => numOk(l.valor_liquido) ? +l.valor_liquido
+                   : (numOk(l.liquido_encargos) ? +l.liquido_encargos : 0);
+const vAbertoSemValor = l => !numOk(l.valor_liquido) && !numOk(l.liquido_encargos);
+/* ---- vencimento ----
+   Regra única do painel: vencimento renegociado válido; senão o original
+   válido; senão INDISPONÍVEL. A data de emissão não é vencimento — usá-la
+   fabricava atraso em Visão financeira, Programados e Clientes. */
+const dataOk = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const vence   = l => dataOk(l.data_pag_nova) ? l.data_pag_nova
+                   : (dataOk(l.data_pag_1) ? l.data_pag_1 : "");
+const semVencimento = l => !vence(l);
 const aberta  = l => !!l.data_nf && !l.data_recebimento;
 
 const MEDIDAS = {
@@ -9032,7 +9165,10 @@ function barra(pg, campoData, opc){
   if(BARRAS[pg]) return BARRAS[pg];
   const inst = criarBarra({
     linhas: () => MED,
-    dataDe: l => l[campoData] || "",
+    /* «vencimento_efetivo» não é coluna da planilha: é a regra do painel
+       (renegociado, senão original, senão indisponível). Assim o calendário de
+       Programados mostra a reprogramação futura e casa com a comparação. */
+    dataDe: l => (campoData === "vencimento_efetivo" ? vence(l) : l[campoData]) || "",
     dims: DIM_MED,
     alvo: () => document.querySelector(`[data-finbar="${pg}"]`),
     rotulo: "medições",
@@ -9136,10 +9272,21 @@ const mediana = xs => {
    número da nota junto do emissor/série quando houver; linha sem número de
    nota conta como documento próprio, porque não dá para afirmar que é a mesma.
    Nenhuma linha e nenhum valor são descartados: muda só o que se CONTA. */
+/* Identidade do documento. Com número de nota, é o documento fiscal (tipo +
+   número). SEM número, cada linha é o seu próprio «documento»: usar só
+   «linha:» + id fundia duas linhas quando o id não vinha do servidor — eram
+   as duas «linha:undefined». Agora a identidade de origem usa o id quando
+   existe e, na falta dele, um conjunto de campos da própria linha mais um
+   contador estável, o que nunca junta registros distintos. */
+let SEQ_LINHA = 0;
+const SEQ_MAP = new WeakMap();
 const chaveNota = l => {
   const n = String(l.num_nf || "").trim();
-  if(!n) return "linha:" + l.id;
-  return "nf:" + [l.tipo_nf || "", n].join("|").toUpperCase();
+  if(n) return "nf:" + [l.tipo_nf || "", n].join("|").toUpperCase();
+  if(l.id !== undefined && l.id !== null && l.id !== "") return "linha:" + l.id;
+  if(!SEQ_MAP.has(l)) SEQ_MAP.set(l, ++SEQ_LINHA);
+  return "linha:s/id:" + [l.obra || "", l.data_rev || "", l.data_nf || "",
+                          l.servico || "", SEQ_MAP.get(l)].join("|");
 };
 const contaNotas = ls => new Set(ls.map(chaveNota)).size;
 /* Identificação do recorte de uma tela: todos os conjuntos de filtro ativos,
@@ -9154,7 +9301,12 @@ function chaveRecorte(pg){
     if(v && typeof v.size === "number") return k + ":" + [...v].sort().join(",");
     return k + ":" + String(v);
   });
-  return pg + "|" + MED.length + "|" + partes.join(";");
+  /* a seleção feita por clique no gráfico também recorta a tabela: sem ela na
+     chave, duas seleções diferentes com o mesmo total mantinham a página
+     anterior. selDe(pg) é o conjunto de chaves acesas no gráfico. */
+  const sel = selDe(pg);
+  const selTxt = sel && sel.size ? [...sel].sort().join(",") : "";
+  return pg + "|" + MED.length + "|" + partes.join(";") + "|sel:" + selTxt;
 }
 /* a estatística «por nota» não pode dar peso extra à nota dividida em serviços:
    agrupa pela chave e devolve um registro por documento */
@@ -9552,13 +9704,23 @@ const FP_ROTULO = {
 
 function pgFinProg(){
   const pg = "fin-prog";
-  barra(pg, "data_pag_1", {todasAsDatas: true});
+  /* o calendário vinha do vencimento ORIGINAL, mas a seleção compara com o
+     vencimento efetivo: nota reprogramada de dezembro para janeiro não era
+     selecionável em janeiro. Agora as duas pontas usam a mesma data. */
+  barra(pg, "vencimento_efetivo", {todasAsDatas: true});
   const {rows, no, F} = recorte(pg);
   BARRAS[pg].pinta();
 
-  const emAberto = rows.filter(l => aberta(l) && (!F.datas.size || F.datas.has(vence(l))));
+  const abertasTodas = rows.filter(aberta);
+  /* saldo sem vencimento informado não é vencido nem «no prazo»: fica à parte,
+     sem sumir do total em aberto */
+  const semVenc = abertasTodas.filter(semVencimento);
+  const comVenc = abertasTodas.filter(l => !semVencimento(l));
+  const emAberto = abertasTodas.filter(l => !F.datas.size
+                      || (!semVencimento(l) && F.datas.has(vence(l))));
   const tot = emAberto.reduce((a, l) => a + vAberto(l), 0);
-  const venc = emAberto.filter(l => vence(l) < HOJE);
+  const totSemVenc = emAberto.filter(semVencimento).reduce((a, l) => a + vAberto(l), 0);
+  const venc = emAberto.filter(l => !semVencimento(l) && vence(l) < HOJE);
   const totVenc = venc.reduce((a, l) => a + vAberto(l), 0);
   const pior = venc.reduce((a, l) => Math.max(a, dias(vence(l), HOJE)), 0);
 
@@ -9579,7 +9741,10 @@ function pgFinProg(){
      clicar de novo (ou no primeiro cartão) devolve tudo */
   const b = (id, ...a) => kpi(a[0], a[1], a[2], {sel: id, ativo: FP_SEL === id});
   el("fp-kpis").innerHTML =
-      b("", "Total em aberto", rs(tot), `${nf(contaNotas(emAberto))} notas · ${rs(tot - totVenc)} ainda no prazo`)
+      b("", "Total em aberto", rs(tot),
+          `${nf(contaNotas(emAberto))} notas em ${nf(emAberto.length)} linhas`
+          + ` · ${rs(tot - totVenc - totSemVenc)} ainda no prazo`
+          + (totSemVenc ? ` · ${rs(totSemVenc)} sem vencimento informado` : ""))
     + b("venc", "Vencido total", rs(totVenc), `${nf(contaNotas(venc))} notas com prazo estourado`)
     + b("normal", "Vencido em cobrança normal", rs(normal),
           `${nf(contaNotas(venc.filter(l => !["Protestado","Processo Judicial","Devedores Duvidosos"]
@@ -9621,13 +9786,21 @@ function pgFinProg(){
     : (l.status || "") === FP_SEL;
   const vis = emAberto.filter(passaSel);
 
-  const m = agrupa(vis, l => mes(vence(l)), {v: vAberto}).sort((a, b) => a.k.localeCompare(b.k));
+  /* linha sem vencimento não tem mês no calendário: fica fora deste gráfico
+     (e continua contada no cartão «Total em aberto», como saldo sem vencimento) */
+  const visComVenc = vis.filter(l => !semVencimento(l));
+  const semVencVis = vis.length - visComVenc.length;
+  const m = agrupa(visComVenc, l => mes(vence(l)), {v: vAberto}).sort((a, b) => a.k.localeCompare(b.k));
   el("fp-mes").innerHTML = gBarras(m.map(x => {
     const atraso = x.k < mes(HOJE) ? dias(x.k + "-28", HOJE) : 0;
     return {rot: MES3[+x.k.slice(5,7)-1], rot2: x.k.slice(0,4), val: x.v, txt: rsC(x.v),
             cor: faixaDe(atraso).cor, chave: x.k};
   }), {bw: 46, gap: 12, h: 280, base: 56, selecao: selDe(pg)});
   el("fp-leg").innerHTML = legenda(FAIXAS.map(x => ({nome: x.nome, cor: x.cor})))
+    + (semVencVis ? `<p class="sel-aviso" style="margin-top:2px"><b>${nf(semVencVis)} `
+       + `${semVencVis === 1 ? "linha em aberto não tem vencimento informado"
+            : "linhas em aberto não têm vencimento informado"}</b> e não aparecem neste `
+       + `calendário — elas não estão vencidas nem no prazo, e seguem no total em aberto.</p>` : "")
     + `<p class="sel-aviso" style="margin-top:2px">Na tabela: <b>⚖️ processo judicial</b> ·
        <b>🏛️ protesto em cartório</b> · <b>🚩 devedor duvidoso</b> · a bolinha amarela marca
        mais de 15 dias de atraso e a vermelha, mais de 30.</p>`;
@@ -9635,18 +9808,24 @@ function pgFinProg(){
   avisoSel("fp-leg", pg, k => MES[+k.slice(5,7)-1] + "/" + k.slice(0,4), redesenha(pg));
 
   const s = selDe(pg);
-  const lista = vis.filter(l => !s.size || s.has(mes(vence(l))))
-                        .sort((a, b) => (vence(a) || "").localeCompare(vence(b) || ""));
+  const lista = vis.filter(l => !s.size || (!semVencimento(l) && s.has(mes(vence(l)))))
+                        .sort((a, b) => (vence(a) || "9999").localeCompare(vence(b) || "9999"));
   const somaLista = lista.reduce((a, l) => a + vAberto(l), 0);
   el("fp-tab").innerHTML = tabela(
     ["Vencimento", "Situação", "Obra", "Cliente", "Nota", "Valor"],
     lista.map(l => {
+      /* sem vencimento não há atraso a calcular: nem vencido, nem no prazo */
+      if(semVencimento(l))
+        return ["\u2014", simbolo(l) + "sem vencimento informado",
+                esc(l.obra), esc(cliDe(l)), esc(l.num_nf || "\u2014"), G.rsF(vAberto(l))];
       const at = dias(vence(l), HOJE);
       return [brData(vence(l)),
               simbolo(l) + selo(at) + (at > 0 ? `${nf(at)} dias de atraso` : "no prazo"),
-              esc(l.obra), esc(cliDe(l)), esc(l.num_nf || "—"), rsC(vAberto(l))];
+              esc(l.obra), esc(cliDe(l)), esc(l.num_nf || "\u2014"), G.rsF(vAberto(l))];
     }),
-    [`Total · ${nf(lista.length)} notas`, "", "", "", "", rsC(somaLista)]);
+    /* documento, linha e parcela não são contagens intercambiáveis */
+    [`Total \u00b7 ${nf(contaNotas(lista))} notas em ${nf(lista.length)} linhas`,
+     "", "", "", "", G.rsF(somaLista)]);
 
   /* ---- quanto havia de vencido no fechamento de cada semana ----
      Cada coluna é uma foto tirada no domingo daquela semana: o que já tinha vencido
@@ -9804,16 +9983,50 @@ function pgFinFatRec(){
      aqui; o estado deles, porém, é remontado da base inteira, para que a linha
      aberta — inclusive a que ainda não tem data de emissão — não desapareça e
      não transforme a nota em quitada. */
-  const chavesNo = new Set(rows.filter(l => l.data_nf).map(chaveNota));
+  /* O documento é identificado pelas LINHAS SELECIONADAS, sem exigir data de
+     emissão: filtrar só a linha de PDA aberta e sem emissão fazia a nota inteira
+     desaparecer, mesmo com o PIT emitido na outra linha. A competência e o
+     estado vêm do documento integral; o período é aplicado à competência.
+     Documento cujas linhas não têm nenhuma data de emissão não é faturamento:
+     fica de fora e é informado à parte, sem mês inventado. */
+  const chavesNo = new Set(rows.map(chaveNota));
   const docsTodos = docsIntegrais(chavesNo);
-  const docs = docsTodos.filter(d => no(d.data_nf));
+  const semData = docsTodos.filter(d => !d.data_nf);
+  const docs = docsTodos.filter(d => d.data_nf && no(d.data_nf));
   const chavesDocs = new Set(docs.map(chaveNota));
-  const notas = [];
-  for(const k of chavesDocs) for(const l of linhasDoDoc(k)) notas.push(l);
-  /* linhas do documento sem data de emissão: entram no saldo, não na competência */
-  const semEmissao = notas.filter(l => !l.data_nf).length;
   const liq = l => +l.valor_liquido || 0;           // líquido: o que o cliente deve pagar
   const paga = l => !!l.data_recebimento;
+
+  /* ---- duas camadas, de propósito ----
+     ESTADO e COMPETÊNCIA do documento: apurados com TODAS as suas linhas, para
+     que um filtro não transforme nota parcial em quitada.
+     VALORES e COBERTURA: apurados apenas com as linhas SELECIONADAS. Somar o
+     documento inteiro ignorava o filtro de serviço/obra — filtrar PIT numa nota
+     de PIT 60 + PDA 40 mostrava 100. Agora mostra 60, e o documento continua
+     não quitado se o PDA estiver aberto. */
+  const linhasSel = rows.filter(l => chavesDocs.has(chaveNota(l)));
+  const selDoc = new Map();          /* por documento, só o que foi selecionado */
+  for(const l of linhasSel){
+    const k = chaveNota(l);
+    let o = selDoc.get(k);
+    if(!o){ o = {liq: 0, pago: 0, enc: 0, linhas: 0, semLiq: 0, semEmissao: 0}; selDoc.set(k, o); }
+    o.linhas++;
+    o.liq += liq(l);
+    const vl = l.valor_liquido;
+    if(vl === null || vl === undefined || vl === "" || !isFinite(+vl)) o.semLiq++;
+    if(!l.data_nf) o.semEmissao++;
+    if(paga(l)){ o.pago += liq(l); o.enc += (+l.multa || 0) + (+l.juros || 0); }
+  }
+  const sel = k => selDoc.get(k) || {liq: 0, pago: 0, enc: 0, linhas: 0, semLiq: 0, semEmissao: 0};
+  const notas = linhasSel;           /* contagens de linha do recorte */
+  const semEmissao = linhasSel.filter(l => !l.data_nf).length;
+  /* retenção contratual: a parcela retida pelo cliente é lançada numa linha
+     própria, liberada depois. A nota original pode ter sido emitida em outro
+     controle, e aí esta base não tem a data de emissão dela — não é falta de
+     preenchimento, é o desenho do controle. O aviso abaixo diz isso em vez de
+     tratar a linha como pendência. */
+  const ehRetencao = l => /reten[çc][ãa]o/i.test(l.tipo_medicao || "");
+  const semEmissaoRet = linhasSel.filter(l => !l.data_nf && ehRetencao(l)).length;
 
   /* ---- três populações, três perguntas ----
      emitido   = valor líquido de TODAS as linhas emitidas no recorte;
@@ -9822,22 +10035,40 @@ function pgFinFatRec(){
      quitadas  = documentos com TODAS as linhas pagas.
      Antes, o gráfico exigia quitação completa para contar o valor, e o dinheiro
      de nota parcialmente paga sumia da competência. */
-  const emitido   = docs.reduce((a, d) => a + liq(d), 0);
-  const liquidado = docs.reduce((a, d) => a + d._liqPago, 0);
-  const encargos  = docs.reduce((a, d) => a + d._encPago, 0);
+  /* valores: só as linhas selecionadas */
+  const emitido   = docs.reduce((a, d) => a + sel(chaveNota(d)).liq, 0);
+  const liquidado = docs.reduce((a, d) => a + sel(chaveNota(d)).pago, 0);
+  const encargos  = docs.reduce((a, d) => a + sel(chaveNota(d)).enc, 0);
+  /* estado: o documento inteiro */
   const quitadas  = docs.filter(docQuitado).length;
   const divergentes = docs.filter(d => d._datasNf.size > 1).length;
-  /* 3) cobertura do valor líquido: linha sem o campo não é linha de valor zero */
-  const semLiq = docs.reduce((a, d) => a + d._semLiq, 0);
-  const totLinhas = docs.reduce((a, d) => a + d._linhas, 0);
+  /* cobertura do valor líquido, também do recorte */
+  const semLiq = docs.reduce((a, d) => a + sel(chaveNota(d)).semLiq, 0);
+  const totLinhas = linhasSel.length;
+  /* quantas notas do recorte estão com parte das linhas fora da seleção */
+  const parciaisSel = docs.filter(d => sel(chaveNota(d)).linhas < d._linhas).length;
 
   el("ft-sub").textContent = (anos.length ? anos.join(", ") : "Todas as datas")
     + " · tudo medido pela competência da nota, em valor líquido";
+  /* Cobertura entra no PRÓPRIO indicador: sem nenhum valor líquido conhecido,
+     o cartão não mostra R$ 0 — mostra indisponível. Com cobertura parcial, o
+     valor sai marcado como parcial. A proporção citada é de LINHAS, que é o que
+     se sabe; não se apresenta percentual monetário de cobertura. */
+  const cobertas = totLinhas - semLiq;
+  const semNada = totLinhas > 0 && cobertas === 0;
+  const parcial = cobertas > 0 && semLiq > 0;
+  const marca = v => semNada ? "\u2014" : (parcial ? rs(v) + " <span class=\"tag-par\">parcial</span>" : rs(v));
+  const notaCob = semNada
+    ? `sem valor l\u00edquido em nenhuma das ${nf(totLinhas)} linhas \u2014 valor indispon\u00edvel`
+    : (parcial ? `${nf(cobertas)} de ${nf(totLinhas)} linhas t\u00eam valor l\u00edquido` : "");
   el("ft-kpis").innerHTML =
-      kpi("Emitido", rs(emitido), `${nf(contaNotas(notas))} notas em ${nf(notas.length)} linhas no recorte`)
-    + kpi("Já recebido", rs(liquidado),
-          emitido ? `${pct1(liquidado / emitido)} do valor emitido` : "—")
-    + kpi("Falta receber", rs(emitido - liquidado), `multa e juros à parte: ${rs(encargos)}`)
+      kpi("Emitido", marca(emitido),
+          `${nf(contaNotas(notas))} notas em ${nf(notas.length)} linhas no recorte`
+          + (notaCob ? ` \u00b7 ${notaCob}` : ""))
+    + kpi("Já recebido", marca(liquidado),
+          semNada ? "valor indispon\u00edvel" : (emitido ? `${pct1(liquidado / emitido)} do valor emitido` : "—"))
+    + kpi("Falta receber", marca(emitido - liquidado),
+          `principal baixado, n\u00e3o caixa \u00b7 multa e juros \u00e0 parte: ${rs(encargos)}`)
     + kpi("Notas quitadas", nf(quitadas),
           `de ${nf(contaNotas(notas))} emitidas \u00b7 documento com todas as linhas pagas`, {fraco: true});
   const avisoDiv = el("ft-diverg");
@@ -9848,17 +10079,40 @@ function pgFinFatRec(){
         : "notas têm linhas com datas de emissão diferentes"}.</b> Nesses casos o painel adota a `
       + `<b>data mais antiga</b> como competência — convenção do painel, ainda não confirmada como `
       + `regra da Geoteste. Os valores não mudam; o que pode mudar é o mês em que a nota aparece.`);
-    if(semEmissao) partes.push(
-      `<b>${nf(semEmissao)} ${semEmissao === 1 ? "linha de nota não tem data de emissão"
-        : "linhas de nota não têm data de emissão"}.</b> Elas continuam no saldo e no estado do `
-      + `documento — não somem nem tornam a nota quitada —, mas não podem ser alocadas a uma `
-      + `competência. A competência da nota segue a data mais antiga entre as linhas que têm data.`);
+    if(semEmissao){
+      const uma = semEmissao === 1;
+      const todasRet = semEmissaoRet === semEmissao;
+      partes.push(
+        (todasRet
+          ? `<b>${nf(semEmissao)} ${uma ? "linha é retenção contratual de nota emitida em outro controle"
+              : "linhas são retenção contratual de notas emitidas em outros controles"}.</b> `
+            + `Por isso não têm data de emissão aqui — não é falta de preenchimento. `
+          : `<b>${nf(semEmissao)} ${uma ? "linha de nota não tem data de emissão"
+              : "linhas de nota não têm data de emissão"}.</b> `
+            + (semEmissaoRet
+                ? `${nf(semEmissaoRet)} ${semEmissaoRet === 1 ? "delas é retenção contratual"
+                    : "delas são retenção contratual"} de nota emitida em outro controle. ` : ""))
+        + `Elas continuam no saldo e no estado do documento — não somem nem tornam a nota `
+        + `quitada —, mas não podem ser alocadas a uma competência. A competência da nota segue `
+        + `a data mais antiga entre as linhas que têm data.`);
+    }
     const semVenc = docs.reduce((a, d) => a + d._semVenc, 0);
     const pagasTot = docs.reduce((a, d) => a + d._pagas, 0);
     if(semVenc) partes.push(
       `<b>${nf(semVenc)} de ${nf(pagasTot)} parcelas pagas não têm vencimento informado</b> `
       + `(${pct1(pagasTot ? semVenc/pagasTot : 0)}): para elas o atraso é <b>indisponível</b>. `
       + `O painel não usa a data de emissão como vencimento.`);
+    if(semData.length) partes.push(
+      `<b>${nf(semData.length)} ${semData.length === 1 ? "documento selecionado não tem"
+        : "documentos selecionados não têm"} data de emissão em nenhuma linha.</b> `
+      + `Não são faturamento e ficam fora da competência — medição sem nota não vira nota. `
+      + `Eles aparecem em Medições enviadas.`);
+    if(parciaisSel) partes.push(
+      `<b>${nf(parciaisSel)} ${parciaisSel === 1 ? "nota tem linhas fora da seleção atual"
+        : "notas têm linhas fora da seleção atual"}</b> (filtro de serviço, obra ou cliente). `
+      + `Os valores acima somam <b>apenas as linhas selecionadas</b>; a quitação e a competência `
+      + `continuam apuradas com o documento inteiro, por isso uma nota pode aparecer com valor `
+      + `parcial e mesmo assim constar como não quitada.`);
     if(semLiq) partes.push(
       `<b>${nf(semLiq)} de ${nf(totLinhas)} linhas não têm valor líquido preenchido</b> `
       + `(${pct1(totLinhas ? semLiq/totLinhas : 0)}). Elas entram nas contagens, mas não somam valor: `
@@ -9880,10 +10134,11 @@ function pgFinFatRec(){
   docs.forEach(d => {
     const k = mes(d.data_nf);
     const o = porComp.get(k) || {n: 0, pg: 0, v: 0, vpg: 0};
+    const x = sel(chaveNota(d));
     o.n++;
-    o.v += liq(d);                 /* soma das linhas do documento */
-    o.vpg += d._liqPago;           /* soma das linhas já pagas */
-    if(docQuitado(d)) o.pg++;      /* todas as linhas pagas, inclusive fora do mês */
+    o.v += x.liq;                  /* valor das linhas SELECIONADAS do documento */
+    o.vpg += x.pago;               /* dessas, as já pagas */
+    if(docQuitado(d)) o.pg++;      /* estado: documento inteiro, inclusive fora do mês */
     porComp.set(k, o);
   });
   const mm = [...porComp.keys()].sort();
@@ -10123,7 +10378,13 @@ function pgFinClientes(){
      Atraso: apurado parcela a parcela dentro do documento (cada linha contra o
      SEU vencimento) e consolidado pelo maior. Nenhuma das duas leituras depende
      da ordem das linhas. */
-  porNota(notas).forEach(d => {
+  /* ESTADO INTEGRAL, igual a Faturado × recebido e Recebimentos semanais:
+     consolidar depois do filtro fazia uma nota parcial, cuja linha aberta ficou
+     de fora da seleção, aparecer com prazo de quitação. A população monetária
+     da tela continua sendo a das linhas selecionadas. */
+  const semVencCli = new Map();      /* parcelas pagas sem vencimento, por cliente */
+  const pagasCli = new Map();
+  docsIntegrais(new Set(notas.map(chaveNota))).forEach(d => {
     const k = cliDe(d);
     if(docQuitado(d) && d.data_nf && d.data_recebimento >= d.data_nf){
       if(!prazoCli.has(k)) prazoCli.set(k, []);
@@ -10134,6 +10395,8 @@ function pgFinClientes(){
       if(!atrasoCli.has(k)) atrasoCli.set(k, []);
       atrasoCli.get(k).push(at);
     }
+    semVencCli.set(k, (semVencCli.get(k) || 0) + d._semVenc);
+    pagasCli.set(k, (pagasCli.get(k) || 0) + d._pagas);
   });
 
   const parte = n => tot ? cli.slice(0, n).reduce((a, c) => a + c.fat, 0) / tot : 0;
@@ -10164,8 +10427,12 @@ function pgFinClientes(){
               c.ab ? rsC(c.ab) : "—",
               c.vc ? `<span class="bad bad-v" title="saldo vencido">!</span> ${rsC(c.vc)}` : "—",
               xs.length ? nf(mediana(xs)) + " dias" : "\u2014",
+              /* «nunca» só quando houve pagamento COM vencimento conhecido.
+                 Sem vencimento não é pontualidade comprovada, é falta de dado. */
               at.length ? `${nf(at.length)}× · até ${nf(Math.max(...at))} dias`
-                        : (xs.length ? "nunca" : "—")];
+                : ((pagasCli.get(c.k) || 0) > (semVencCli.get(c.k) || 0)
+                    ? "nunca"
+                    : `sem vencimento (${nf(semVencCli.get(c.k) || 0)} parcelas)`)];
     }),
     [`Total · ${nf(cli.length)} clientes`, "", nf(contaNotas(notas)), rsC(tot), "100,0%",
      rsC(cli.reduce((a,c) => a + c.rec, 0)), rsC(cli.reduce((a,c) => a + c.ab, 0)),
@@ -10473,15 +10740,28 @@ function pgPanoramaGeral(){
      nenhum, então ela não entra na lista, nem no filtro de obra. Ela está
      contada no cartão «Fechado», que é agregado, mas não dá para achá-la.
      Este painel é o lugar dela: carteira vendida parada. */
+  /* ---- existência x exibição ----
+     A EXISTÊNCIA de produção é conferida na base INTEGRAL (EVENTOS inteiro):
+     uma obra não deixa de ter produção porque o filtro da tela a escondeu.
+     A EXIBIÇÃO segue o recorte: cliente e obra selecionados valem aqui como
+     valem nos outros blocos — antes a carteira inteira era percorrida e,
+     filtrando o cliente A, o bloco listava obra do cliente B.
+     A data continua recaindo sobre o MÊS do fechamento, porque o conjunto de
+     datas do Panorama só contém dias que tiveram acontecimento, e o contrato
+     pode ter sido assinado num dia sem movimento. O rodapé diz isso. */
   const temProd = new Set(EVENTOS.filter(e => e.t === "prod").map(e => e.ob));
-  /* o filtro de data do Panorama é um conjunto de DIAS que tiveram acontecimento.
-     Um contrato fechado num dia sem movimento nenhum nunca estaria nesse conjunto,
-     e a obra sumiria de novo — que é justamente o defeito que este painel conserta.
-     Por isso aqui o recorte é pelo MÊS do fechamento. */
-  const mesesSel = new Set([...inst.atual().datas].map(d => d.slice(0, 7)));
+  const Fpn = inst.atual();
+  const obrasFiltradas = Fpn.obra && Fpn.obra.size ? Fpn.obra : null;
+  const clisFiltrados  = Fpn.cliente && Fpn.cliente.size ? Fpn.cliente : null;
+  /* equipamento e serviço não existem na carteira comercial: não há vínculo
+     inequívoco para aplicá-los aqui, e inventar um seria pior que avisar */
+  const dimSemVinculo = ["equip", "servico"].filter(k => Fpn[k] && Fpn[k].size);
+  const mesesSel = new Set([...Fpn.datas].map(d => d.slice(0, 7)));
   const noMes = d => !mesesSel.size || (!!d && mesesSel.has(d.slice(0, 7)));
   const parados = [...mapaCon.entries()]
-    .filter(([o, v]) => !temProd.has(o) && noMes(v.de))
+    .filter(([o, v]) => !temProd.has(o) && noMes(v.de)
+                     && (!obrasFiltradas || obrasFiltradas.has(o))
+                     && (!clisFiltrados || clisFiltrados.has(v.cli)))
     .map(([o, v]) => ({ob: o, cli: v.cli || "\u2014", v: v.fechado, de: v.de,
                        dias: v.de ? dias(v.de, HOJE) : null}))
     .sort((a, b) => (b.dias || 0) - (a.dias || 0));
@@ -10497,7 +10777,12 @@ function pgPanoramaGeral(){
         + `${parados.length === 1 ? "obra" : "obras"} e <b>${rs(vPar)}</b> de carteira vendida `
         + `parada. Elas n\u00e3o aparecem nos cart\u00f5es nem no filtro de obra acima justamente `
         + `por n\u00e3o terem movimento \u2014 este painel \u00e9 o \u00fanico lugar onde elas s\u00e3o vis\u00edveis. `
-        + `O recorte aqui \u00e9 pelo <b>m\u00eas de fechamento</b> do contrato.`;
+        + `O recorte aqui \u00e9 pelo <b>m\u00eas de fechamento</b> do contrato, e segue os filtros `
+        + `de cliente e obra ativos. A aus\u00eancia de produ\u00e7\u00e3o \u00e9 conferida na base inteira, `
+        + `n\u00e3o no recorte.`
+        + (dimSemVinculo.length ? ` <b>Aten\u00e7\u00e3o:</b> o filtro de `
+            + `${dimSemVinculo.map(k => k === "equip" ? "equipamento" : "servi\u00e7o").join(" e ")} `
+            + `n\u00e3o tem correspond\u00eancia na carteira comercial e <b>n\u00e3o foi aplicado</b> neste bloco.` : "");
       el("pn-parado-t").innerHTML = `<div class="tab-txt2">` + tabela(
         ["N\u00ba da obra", "Cliente", "Valor fechado", "Fechamento", "Dias parada"],
         parados.map(x => [x.ob, esc(x.cli), rsC(x.v), x.de ? brData(x.de) : "\u2014",
@@ -10917,7 +11202,12 @@ const COLUNAS_MED =
 + "adiantamento,situacao,valor_estimado,valor_medido,data_envio,valor_medido_rev,"
 + "data_rev,data_aprovacao,dias_aprovacao,valor_aprovado,data_nf,tipo_nf,num_nf,"
 + "valor_liquido,multa,juros,liquido_encargos,data_pag_1,data_pag_nova,"
-+ "data_recebimento,status,cobranca";
++ "data_recebimento,status,cobranca,"
+/* id: identificador estável da linha, usado para distinguir duas linhas SEM
+   número de nota — sem ele, as duas viravam «linha:undefined» e eram fundidas
+   num documento só. retencao: entra na ponte entre principal baixado e caixa
+   (líquido + multa + juros + retenção = líquido com encargos). */
++ "id,retencao";
 
 async function lerMedicoes(){
   const PAGINA = 1000, TETO = 60000;    // trava de segurança contra laço infinito
@@ -10977,11 +11267,25 @@ async function carregarTudo(){
 
   /* medições e recebimentos vêm da tabela, não de pacote */
   const {linhas: med, erro: e3, falta} = await lerMedicoes();
-  /* a tabela pode ainda não existir no banco de quem não rodou o SQL: isso não derruba o painel */
+  /* ---- erro, vazio e carga parcial são três coisas diferentes ----
+     Transformar falha de leitura em coleção vazia produzia indicador financeiro
+     ZERADO com cara de carga boa. Agora cada módulo guarda o seu estado, e a
+     tela diz qual módulo falhou em vez de mostrar R$ 0 como se fosse resultado.
+     Os módulos que carregaram bem continuam funcionando normalmente. */
   window.MED = e3 ? [] : med;
   window.MED_FALTA = falta || null;
-  window.COM = await lerComercial();
-  window.PM  = await lerPreMargem();
+  const comR = await lerComercial();
+  const pmR  = await lerPreMargem();
+  window.COM = comR.dados;
+  window.PM  = pmR.dados;
+  window.CARGA_ESTADO = {
+    medicoes:  e3 ? {estado: "erro", msg: e3.message || String(e3)}
+               : (falta ? {estado: "parcial", msg: falta} : {estado: "ok"}),
+    comercial: comR.estado === "erro" ? {estado: "erro", msg: comR.msg}
+               : (comR.dados ? {estado: "ok"} : {estado: "vazio"}),
+    premargem: pmR.estado === "erro" ? {estado: "erro", msg: pmR.msg}
+               : (pmR.dados ? {estado: "ok"} : {estado: "vazio"}),
+  };
   window.FOTOS_DB = await lerFotos();
   window.PERFIL = perfil;
   window.ATUALIZADO = porNome.prod && porNome.prod.atualizado_em;
@@ -10997,17 +11301,23 @@ async function carregarTudo(){
 async function lerPreMargem(){
   try{
     const {data, error} = await sb.from("premargem").select("dados").eq("conjunto", "pm");
-    if(error) return null;
-    return (data && data[0] && data[0].dados) || null;
-  }catch(e){ return null; }
+    /* tabela inexistente («relation does not exist») é AUSÊNCIA legítima;
+       qualquer outro erro é falha de leitura e precisa ser dito */
+    if(error) return /não existe|does not exist|not found/i.test(error.message || "")
+      ? {dados: null, estado: "vazio"}
+      : {dados: null, estado: "erro", msg: error.message};
+    return {dados: (data && data[0] && data[0].dados) || null, estado: "ok"};
+  }catch(e){ return {dados: null, estado: "erro", msg: e.message || String(e)}; }
 }
 
 async function lerComercial(){
   try{
     const {data, error} = await sb.from("comercial").select("dados").eq("conjunto", "com");
-    if(error) return null;
-    return (data && data[0] && data[0].dados) || null;
-  }catch(e){ return null; }
+    if(error) return /não existe|does not exist|not found/i.test(error.message || "")
+      ? {dados: null, estado: "vazio"}
+      : {dados: null, estado: "erro", msg: error.message};
+    return {dados: (data && data[0] && data[0].dados) || null, estado: "ok"};
+  }catch(e){ return {dados: null, estado: "erro", msg: e.message || String(e)}; }
 }
 
 /* ---------- fotos da equipe ----------
@@ -11077,8 +11387,32 @@ function ligarPainel(papel){
   rodar("js-com");        // telas do comercial
   rodar("js-pm");         // pré-margem (tela e importação)
   rodar("js-fotos");      // fotos da equipe (só admin)
+  avisarModulos();
   /* com a base vazia, quem avisa agora é a tela de aplicações */
 }
+
+/* Estado de carga por módulo, no alto da área principal. Vazio é silêncio;
+   ERRO aparece, porque indicador zerado por falha de leitura não pode se
+   passar por resultado. Os módulos que carregaram bem seguem normais. */
+function avisarModulos(){
+  const e = window.CARGA_ESTADO;
+  if(!e) return;
+  const ruins = Object.entries(e).filter(([, v]) => v && (v.estado === "erro" || v.estado === "parcial"));
+  if(!ruins.length) return;
+  const NOME = {medicoes: "Medições e recebimentos", comercial: "Comercial", premargem: "Pré-margem"};
+  const main = document.querySelector("main");
+  if(!main) return;
+  const d = document.createElement("div");
+  d.className = "carga-aviso";
+  d.innerHTML = ruins.map(([k, v]) => v.estado === "erro"
+    ? `<span><b>${NOME[k] || k}: falha ao carregar.</b> Os números deste módulo `
+      + `<b>não estão disponíveis</b> — o que aparecer zerado é efeito da falha, não resultado. `
+      + `Detalhe técnico: ${esc0(String(v.msg || ""))}.</span>`
+    : `<span><b>${NOME[k] || k}: carga parcial.</b> Parte das linhas não foi lida; `
+      + `os números deste módulo estão incompletos.</span>`).join("");
+  main.insertBefore(d, main.firstChild);
+}
+const esc0 = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* aviso de leitura incompleta: só aparece quando falta linha, e some ao ser fechado */
 function avisarCarga(){
