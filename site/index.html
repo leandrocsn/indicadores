@@ -575,6 +575,8 @@ main, .wrap, .pagina{min-width:0}
    com o gráfico e sumia pela borda. Aqui ela fica sempre centralizada. */
 .legenda-fora .legenda{justify-content:center; margin-top:12px}
 /* comparador de períodos: dois gráficos iguais, um embaixo do outro */
+.cmp-corte{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:6px 0 2px}
+.cmp-corte .hint{margin:0; font-size:11.5px}
 .cmp-bloco{margin-top:16px; padding-top:14px; border-top:1px solid var(--line)}
 .cmp-bloco:first-of-type{margin-top:10px; padding-top:0; border-top:0}
 .cmp-datas{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px}
@@ -3984,12 +3986,33 @@ const svg = (w, h, corpo) =>
   `<svg class="graf" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="height:${h}px"
         preserveAspectRatio="xMidYMin meet">${corpo}</svg>`;
 
+/* ---------- largura que cabe na tela ----------
+   Os gráficos nasceram com largura fixa por barra: com 50 semanas o desenho
+   passava de 2.000 px e a tela rolava de lado. Rolar de lado impede justamente
+   o que o gráfico existe para fazer — comparar uma semana com a outra de
+   relance. Agora a barra encolhe até o desenho caber na área de conteúdo, com
+   um mínimo para não virar um fio. Quem chamar pode desligar com {semEncolher}. */
+const LARG_UTIL = () => {
+  const m = document.querySelector("main");
+  const l = (m && m.clientWidth) || 1100;
+  return Math.max(l - 86, 280);        /* desconta recheio do painel */
+};
+function encolhe(n, bw, gap, o){
+  if(!n || (o && o.semEncolher)) return {bw, gap};
+  const alvo = LARG_UTIL();
+  const preciso = n*(bw+gap) + gap;
+  if(preciso <= alvo) return {bw, gap};
+  const k = Math.max((alvo - gap) / (n*(bw+gap)), 0.1);
+  return {bw: Math.max(bw*k, 3), gap: Math.max(gap*k, 1)};
+}
+
 /* barras verticais com rótulo em cima */
 function gBarras(itens, o){
   o = o || {};
-  const bw = o.bw || 52, gap = o.gap || 12, h = o.h || 250, topo = 24, base = o.base || 44;
   const n = itens.length;
   if(!n) return vazio();
+  const ger = encolhe(n, o.bw || 52, o.gap || 12, o);
+  const bw = ger.bw, gap = ger.gap, h = o.h || 250, topo = 24, base = o.base || 44;
   const w = Math.max(n*(bw+gap) + gap, 240);
   const max = Math.max(...itens.map(i => i.val), 0) || 1;
   const alt = h - topo - base;
@@ -4025,9 +4048,10 @@ function gBarras(itens, o){
 /* capacidade (fundo) x realizado (frente), com % em cima */
 function gSobre(itens, o){
   o = o || {};
-  const bw = o.bw || 40, gap = o.gap || 9, h = o.h || 300, topo = 22, base = 46;
   const n = itens.length;
   if(!n) return vazio();
+  const ger = encolhe(n, o.bw || 40, o.gap || 9, o);
+  const bw = ger.bw, gap = ger.gap, h = o.h || 300, topo = 22, base = 46;
   const w = Math.max(n*(bw+gap) + gap, 240);
   const max = Math.max(...itens.map(i => i.cap), 0) || 1;
   const alt = h - topo - base;
@@ -4073,9 +4097,14 @@ function gSobre(itens, o){
 /* barras agrupadas (orçado x realizado) com pílula de desvio */
 function gGrupos(grupos, series, o){
   o = o || {};
-  const bw = o.bw || 26, dentro = 4, gap = 22, h = o.h || 290, topo = o.topo || 62, base = 52;
   const n = grupos.length;
   if(!n) return vazio();
+  /* o grupo inteiro (todas as séries juntas) é que precisa caber */
+  const gw0 = series.length*(o.bw || 26) + (series.length-1)*4;
+  const ger = encolhe(n, gw0, 22, o);
+  const k = gw0 ? ger.bw / gw0 : 1;
+  const bw = Math.max((o.bw || 26) * k, 3), dentro = Math.max(4 * k, 1), gap = ger.gap;
+  const h = o.h || 290, topo = o.topo || 62, base = 52;
   const gw = series.length*bw + (series.length-1)*dentro;
   const w = Math.max(n*(gw+gap) + gap, 240);
   const max = Math.max(...grupos.flatMap(g => g.vals), 0) || 1;
@@ -4097,18 +4126,27 @@ function gGrupos(grupos, series, o){
        quem chamou indicar), para a comparação entre meses ser sempre do mesmo
        número; se não couber na largura do grupo, ninguém é escrito e o valor
        continua disponível ao passar o mouse e no detalhamento. */
-    const jPrin = series.length === 1 ? 0
-                : (o.serieBase !== undefined ? o.serieBase : 0);
-    const jMax = g.vals[jPrin] > 0 ? jPrin : -1;
-    const txtMax = jMax >= 0 ? String(g.txts[jMax]) : "";
-    const cabe = txtMax && txtMax.length * 5.4 <= gw + gap * 0.8;
+    /* TODAS as séries recebem rótulo, cada um sobre a sua barra. Antes só a
+       série principal era escrita, e um gráfico de orçado x realizado mostrava
+       o número de uma coluna e não o da outra — justamente as duas que a
+       pessoa está comparando. Quando as duas barras têm altura parecida, o
+       segundo rótulo sobe um degrau para os textos não se encostarem; se nem
+       assim couber na largura da barra, aquele rótulo sai e o valor continua
+       ao passar o mouse. */
+    const larguras = g.txts.map(t => String(t).length * 4.9);
+    const alturas  = g.vals.map(v => Math.max(v / max * alt, v > 0 ? 2 : 0));
     g.vals.forEach((v, j) => {
       const x = x0 + j*(bw+dentro);
-      const a = Math.max(v / max * alt, v > 0 ? 2 : 0), y = topo + alt - a;
+      const a = alturas[j], y = topo + alt - a;
+      const cabe = larguras[j] <= bw + dentro + gap * 0.55;
+      /* degrau: se a barra anterior tem topo a menos de 13 px daqui, o texto
+         desta sobe para não encavalar com o da vizinha */
+      const vizinho = j > 0 && g.vals[j-1] > 0 && Math.abs(alturas[j-1] - a) < 13;
+      const dy = vizinho ? 17 : 5;
       s += `<g><title>${esc(g.rot)} · ${esc(series[j].nome)}: ${esc(g.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" rx="2.5" fill="${series[j].cor}"></rect>`
-         + (v > 0 && j === jMax && cabe
-             ? `<text class="eixo2" x="${x0 + gw/2}" y="${y-5}" style="text-anchor:middle">${esc(g.txts[j])}</text>`
+         + (v > 0 && cabe
+             ? `<text class="eixo2" x="${x + bw/2}" y="${y - dy}" style="text-anchor:middle">${esc(g.txts[j])}</text>`
              : "")
          + `</g>`;
     });
@@ -6138,7 +6176,33 @@ window.SELECAO_API = {selDe, ligaSel, avisoSel, comSel};
   document.querySelectorAll("table").forEach(liga);
 })();
 
-window.GRAF = {tabelaPag, rsF, svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
+/* ---------- margem teórica por obra ----------
+   A pré-margem (o previsto, antes de começar) precisa comparar a simulação com
+   o que a obra entregou de fato. Esta função devolve, por número de obra, a
+   receita, o custo, o imposto e a margem realizados — só a partir de MT_DE,
+   que é de quando a planilha traz custo por dia de obra. Obra sem produção
+   simplesmente não aparece no mapa, e a tela mostra um travessão. */
+function margemPorObra(){
+  const m = new Map();
+  if(!TEM_CUSTO) return m;
+  for(const r of LIN){
+    if(!r[D] || r[D] < MT_DE) continue;
+    const ob = obraBase(r[OB]);
+    if(!ob) continue;
+    let o = m.get(ob);
+    if(!o){ o = {rec: 0, cus: 0, imp: 0}; m.set(ob, o); }
+    o.rec += vRS(r) || 0;
+    o.cus += cCus(r) || 0;
+    o.imp += cImp(r) || 0;
+  }
+  for(const o of m.values()){
+    o.mg = o.rec - o.cus - o.imp;
+    o.pct = o.rec ? o.mg / o.rec : null;
+  }
+  return m;
+}
+
+window.GRAF = {margemPorObra, tabelaPag, rsF, svg, encolhe, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
                COR, MES, MES3, ANOS, alfa, brData, dt, iso};
@@ -7950,7 +8014,7 @@ if(document.querySelector(".pagina.ativa") && document.querySelector(".pagina.at
 (() => {
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
-const {svg, kpi, tabela, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
+const {svg, kpi, tabela, encolhe, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
        segmentado, ligaDica, quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC,
        COR, MES, MES3, alfa, brData, iso} = G;
 const criarBarra = window.BARRA_FABRICA;
@@ -8007,10 +8071,12 @@ const METAS = (TEM && C.metas) || [];
    ============================================================ */
 function gPilha(itens, series, o){
   o = o || {};
-  const bw = o.bw || 34, gap = o.gap || 9, h = o.h || 300, topo = 30, base = 52;
   if(!itens.length) return vazio();
+  const ger = encolhe(itens.length, o.bw || 34, o.gap || 9, o);
+  const bw = ger.bw, gap = ger.gap, h = o.h || 300, topo = 30, base = 52;
   const w = Math.max(itens.length*(bw+gap) + gap, 240);
-  const max = Math.max(...itens.map(i => i.vals.reduce((a,b) => a+b, 0)), 0) || 1;
+  /* escala imposta de fora: é o que faz dois períodos ficarem comparáveis */
+  const max = o.max || Math.max(...itens.map(i => i.vals.reduce((a,b) => a+b, 0)), 0) || 1;
   const alt = h - topo - base;
   let s = "", subAnt = null;
   itens.forEach((it, i) => {
@@ -8022,15 +8088,27 @@ function gPilha(itens, series, o){
     let acc = 0;
     it.vals.forEach((v, j) => {
       if(!v) return;
-      const a = Math.max(v / max * alt, 2);
       acc += v;
-      const y = topo + alt - (acc / max * alt);
+      /* com escala limitada (teto), a parte que passa do topo é cortada:
+         a barra encosta no teto e ganha a marca de corte logo abaixo */
+      const yCru = topo + alt - (acc / max * alt);
+      const y = Math.max(yCru, topo);
+      const baseSeg = topo + alt - Math.max((acc - v) / max * alt, 0);
+      const a = Math.max(Math.min(baseSeg, topo + alt) - y, v > 0 ? 2 : 0);
+      if(a <= 0) return;
       s += `<g><title>${esc(it.rot)} · ${esc(series[j].nome)}: ${esc(it.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" fill="${series[j].cor}"></rect>`
          + ((!o.semRotulo && a >= 14) ? `<text x="${x+bw/2}" y="${y+a/2+3.5}" text-anchor="middle" style="font-size:9.5px; font-weight:600; fill:#fff">${esc(it.txts[j])}</text>` : "")
          + `</g>`;
     });
-    if(tot) s += `<text class="vlr" x="${x+bw/2}" y="${topo + alt - (tot/max*alt) - 6}" text-anchor="middle" style="font-size:10.5px; font-weight:700">${esc(it.txtTot)}</text>`;
+    const cortada = tot > max * 1.0001;
+    if(cortada){
+      /* serrilha: diz que a coluna continua além do topo do gráfico */
+      s += `<path d="M${x} ${topo+5} l${bw/4} -5 l${bw/4} 5 l${bw/4} -5 l${bw/4} 5"`
+         + ` fill="none" stroke="var(--surface)" stroke-width="3"></path>`;
+    }
+    if(tot) s += `<text class="vlr" x="${x+bw/2}" y="${Math.max(topo + alt - (tot/max*alt), topo) - 6}"`
+      + ` text-anchor="middle" style="font-size:10.5px; font-weight:700">${esc(it.txtTot)}</text>`;
     s += `<text class="eixo" x="${x+bw/2}" y="${h-base+17}" text-anchor="middle">${esc(it.rot)}</text></g>`;
     if(it.sub && it.sub !== subAnt){
       s += `<text class="eixo2" x="${x}" y="${h-base+33}" text-anchor="start">${esc(it.sub)}</text>`;
@@ -8141,6 +8219,8 @@ const PORCHANCE = {idx: r => (r[CH] || 3) - 1, n: 3};
    filtro do alto da tela continua valendo só para o resto da página, senão
    não daria para pôr 2025 e 2026 frente a frente. */
 const CMP = {};
+/* por comparador: o corte de semanas fora da curva está ligado? */
+const CMP_CORTE = {};
 function comparador(id, cfg){
   const cx = el(id + "-cmp");
   if(!cx) return;
@@ -8171,26 +8251,60 @@ function comparador(id, cfg){
   });
 
   function desenha(){
+    /* ---- os dois gráficos na MESMA escala ----
+       Cada um calculava o próprio máximo, então uma semana de 12 no de cima
+       ficava do mesmo tamanho de uma semana de 5 no de baixo: a comparação
+       visual mentia. Agora o teto do eixo é um só, calculado sobre os dois
+       períodos juntos. */
+    const dados = {};
     ["a","b"].forEach(k => {
       const per = st[k];
-      cx.querySelectorAll(`select[data-cmp="${k}"]`).forEach(sel => {
-        sel.value = per[sel.dataset.campo];
-      });
-      const linhas = L.filter(r => {
+      dados[k] = L.filter(r => {
         const d = cfg.data(r);
         if(!d) return false;
         const sk = chaveSem(d);
         return sk >= per.de && sk <= per.ate;
       });
+    });
+    const pilhas = {};
+    ["a","b"].forEach(k => {
+      pilhas[k] = dados[k].length
+        ? pilhaSemana(dados[k], {data: cfg.data, f: cfg.f, ...PORCHANCE}, cfg.fmt) : [];
+    });
+    const totais = [...pilhas.a, ...pilhas.b].map(i => i.vals.reduce((x, y) => x + y, 0));
+    const maxReal = Math.max(...totais, 0) || 1;
+    /* fora da curva: uma única semana muito acima das outras achata o resto do
+       gráfico. Ligado o corte, o eixo para no percentil 90 das semanas dos dois
+       períodos (nunca abaixo do dobro da mediana) e as colunas que passam disso
+       aparecem cortadas, com o valor escrito por cima — nada é escondido. */
+    let max = maxReal, cortadas = 0;
+    if(CMP_CORTE[id]){
+      const ord = totais.filter(v => v > 0).slice().sort((x, y) => x - y);
+      if(ord.length > 4){
+        const p90 = ord[Math.min(ord.length - 1, Math.floor(ord.length * 0.9))];
+        const med = ord[Math.floor(ord.length / 2)];
+        max = Math.max(p90, med * 2);
+        cortadas = totais.filter(v => v > max * 1.0001).length;
+      }
+    }
+    const aviso = cx.querySelector("[data-cmp-aviso]");
+    if(aviso) aviso.textContent = !CMP_CORTE[id] ? ""
+      : (cortadas ? `${cortadas} ${cortadas === 1 ? "semana sai" : "semanas saem"} do topo do gráfico`
+                  + ` — o valor continua escrito em cima da coluna.`
+                 : "Nenhuma semana destoa o bastante para ser cortada.");
+    ["a","b"].forEach(k => {
+      const per = st[k];
+      cx.querySelectorAll(`select[data-cmp="${k}"]`).forEach(sel => {
+        sel.value = per[sel.dataset.campo];
+      });
       const nsem = semanas.filter(x => x >= per.de && x <= per.ate).length;
       cx.querySelector(`[data-cmp-tot="${k}"]`).textContent =
-        cfg.total(linhas) + ` · ${nsem} ${nsem === 1 ? "semana" : "semanas"}`;
+        cfg.total(dados[k]) + ` · ${nsem} ${nsem === 1 ? "semana" : "semanas"}`;
       põe(`${id}-cmp-${k}`,
-        linhas.length
-          ? gPilha(pilhaSemana(linhas, {data: cfg.data, f: cfg.f, ...PORCHANCE}, cfg.fmt),
-                   SER_CH, Object.assign({semLegenda:true}, cfg.opc || {}))
+        pilhas[k].length
+          ? gPilha(pilhas[k], SER_CH, Object.assign({semLegenda:true, max}, cfg.opc || {}))
           : vazio("Nenhum lançamento nestas semanas."),
-        linhas.length ? SER_CH : null);
+        pilhas[k].length ? SER_CH : null);
     });
   }
 
@@ -8199,7 +8313,15 @@ function comparador(id, cfg){
     const opcoes = semanas.map(k => `<option value="${k}">${esc(rotSemana(k))}</option>`).join("");
     cx.innerHTML = `
       <h2>${esc(cfg.titulo)}</h2>
-      <p>Dois períodos frente a frente, cada um escolhido por semana inteira. Não muda com o filtro do alto da tela.</p>
+      <p>Dois períodos frente a frente, cada um escolhido por semana inteira, na mesma escala.
+         Não muda com o filtro do alto da tela.</p>
+      <div class="cmp-corte">
+        <label class="marca-op mini">
+          <input type="checkbox" data-cmp-corte${CMP_CORTE[id] ? " checked" : ""}>
+          <span>Cortar semanas fora da curva</span>
+        </label>
+        <span class="hint" data-cmp-aviso></span>
+      </div>
       ` + ["a","b"].map(k => `
       <div class="cmp-bloco">
         <div class="cmp-datas">
@@ -8219,6 +8341,8 @@ function comparador(id, cfg){
         }
         desenha();
       }));
+    const cb = cx.querySelector("[data-cmp-corte]");
+    if(cb) cb.addEventListener("change", () => { CMP_CORTE[id] = cb.checked; desenha(); });
   }
   desenha();
 }
@@ -8401,16 +8525,24 @@ function pgComPropostas(){
      mês pelo proposto do mês não significaria nada, porque o que fecha em
      janeiro foi proposto meses antes. Os meses mais recentes aparecem baixos
      porque ainda não deu tempo de fechar. */
+  /* perdidas e estoque entram ao lado das fechadas: das propostas daquele mês,
+     quantas morreram e quantas ainda estão de pé. Estoque = enviadas − fechadas
+     − perdidas, então as três sempre fecham com o total da safra. */
+  const ehPerdida = r => sta(r) === ST_PERDIDA;
   const {g, rot} = porMes(todas, r => r[DPR],
     {vest, vfec: r => ehFechado(r) ? vest(r) : 0,
-     fec: r => ehFechado(r) ? 1 : 0});
+     fec: r => ehFechado(r) ? 1 : 0,
+     per: r => ehPerdida(r) ? 1 : 0});
   const tn = todas.length, tv = soma(todas, vest);
   const tf = todas.filter(ehFechado).length, tvf = soma(todas.filter(ehFechado), vest);
+  const tp = todas.filter(ehPerdida).length;
   el("xp-mes").innerHTML = tabela(
-    ["Mês do envio","Propostas","Já fecharam","Conversão (qtd.)","Valor proposto","Proposto que fechou","Conversão (R$)"],
-    g.map(m => [rot(m.k), nf(m.n), nf(m.fec), pct1(m.n ? m.fec/m.n : 0),
+    ["Mês do envio","Propostas","Já fecharam","Perdidas","Em aberto",
+     "Conversão (qtd.)","Valor proposto","Proposto que fechou","Conversão (R$)"],
+    g.map(m => [rot(m.k), nf(m.n), nf(m.fec), nf(m.per), nf(m.n - m.fec - m.per),
+                pct1(m.n ? m.fec/m.n : 0),
                 rsC(m.vest), rsC(m.vfec), pct1(m.vest ? m.vfec/m.vest : 0)]),
-    g.length ? ["Total", nf(tn), nf(tf), pct1(tn ? tf/tn : 0),
+    g.length ? ["Total", nf(tn), nf(tf), nf(tp), nf(tn - tf - tp), pct1(tn ? tf/tn : 0),
                 rsC(tv), rsC(tvf), pct1(tv ? tvf/tv : 0)] : null);
 }
 
@@ -8978,9 +9110,19 @@ function pgPreMargem(){
   /* a coluna de obra só aparece quando a exportação traz o número: pacote
      antigo continua com a tabela de antes, sem coluna vazia */
   const temObra = L.some(r => r[OBRA]);
+  /* margem REALIZADA da obra, ao lado da prevista: é a conferência que a
+     pré-margem existe para permitir. Vem da produção consolidada, pela mesma
+     conta da tela de Margem teórica. Obra que ainda não produziu não tem o que
+     comparar e fica com travessão. */
+  const MTOBRA = (temObra && G.margemPorObra) ? G.margemPorObra() : new Map();
+  const margTeorica = ob => {
+    const o = ob ? MTOBRA.get(String(ob).trim().toUpperCase()) : null;
+    return (o && o.pct !== null && o.pct !== undefined) ? o : null;
+  };
   const cab = (temObra ? ["Nº da obra"] : []).concat(temCusto
     ? ["Simulação", "Receita", "Custo", "Impostos", "Margem de contribuição", "Margem"]
-    : ["Simulação", "Receita", "Margem de contribuição", "Margem"]);
+    : ["Simulação", "Receita", "Margem de contribuição", "Margem"])
+    .concat(temObra ? ["Margem teórica"] : []);
   el("pm-tab").innerHTML = (temObra ? `<div class="tab-txt2">` : "") + tabela(cab,
     L.map((r, i) => {
       const nome = `<span data-pm="${i}"></span><b>${esc(r[NOME])}</b>`
@@ -8993,14 +9135,25 @@ function pgPreMargem(){
       /* com obra, a primeira coluna é o número e a marca de clique vai nela */
       const simul = `<b>${esc(r[NOME])}</b>`
         + `<span class="pm-loc">${esc(r[LOC])}${r[FALTA] ? ` · <b style="color:#c0392b">falta ${esc(r[FALTA])}</b>` : ""}</span>`;
-      return [`<span data-pm="${i}"></span><b>${esc(r[OBRA] || "\u2014")}</b>`, simul].concat(vals);
+      const mt = margTeorica(r[OBRA]);
+      return [`<span data-pm="${i}"></span><b>${esc(r[OBRA] || "\u2014")}</b>`, simul]
+        .concat(vals, [mt ? pill(mt.pct * 100) : "\u2014"]);
     }),
     (() => {
       const nums = temCusto
         ? [rs2(rec), rs2(cus), rs2(imp), rs2(mc), pill(rec ? mc / rec * 100 : 0)]
         : [rs2(rec), rs2(mc), pill(rec ? mc / rec * 100 : 0)];
       const rot = `Total \u2014 ${nf(L.length)} simula\u00e7\u00f5es`;
-      return temObra ? [rot, ""].concat(nums) : [rot].concat(nums);
+      if(!temObra) return [rot].concat(nums);
+      /* no rodapé, a margem teórica do conjunto das obras que já produziram */
+      const obras = new Set(L.map(r => r[OBRA]).filter(Boolean)
+                             .map(o => String(o).trim().toUpperCase()));
+      let rT = 0, mT = 0, nT = 0;
+      for(const ob of obras){
+        const o = MTOBRA.get(ob);
+        if(o && o.rec){ rT += o.rec; mT += o.mg; nT++; }
+      }
+      return [rot, ""].concat(nums, [nT ? pill(rT ? mT / rT * 100 : 0) : "\u2014"]);
     })(),
     {cru0: true}) + (temObra ? `</div>` : "");
 
