@@ -392,6 +392,29 @@ body.menu-fechado .nav{justify-content:center; padding:9px 0}
 }
 .carga-aviso b{color:#c0392b}
 
+/* ---------- Sua gratificação ----------
+   No telefone a tabela de lançamentos vira uma lista de cartões: oito colunas
+   não cabem em 390 px sem obrigar a arrastar a tela para o lado. */
+.eu-lista{display:flex; flex-direction:column; gap:8px}
+.eu-item{
+  border:1px solid var(--linha); border-radius:10px; padding:10px 12px;
+  background:var(--surface); display:flex; flex-direction:column; gap:3px;
+}
+.eu-item-t{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+.eu-item-t b{font-size:13px}
+.eu-item-t span{font-family:Archivo,sans-serif; font-weight:700; font-size:15px; letter-spacing:-.01em}
+.eu-item-s{font-size:11.5px; color:var(--ink-3); line-height:1.45}
+.eu-item-v{display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; font-size:11.5px; color:var(--ink-2)}
+.nav-bloq{opacity:.5}
+.nav-bloq .cad{margin-left:auto; font-size:10px}
+.eu-filtro{display:flex; flex-direction:column; gap:4px; min-width:260px; flex:1 1 320px}
+#pg-minhagrat .filtros{margin-bottom:12px}
+#pg-minhagrat .sel{width:100%; max-width:420px}
+@media (max-width:760px){
+  #pg-minhagrat .grade.g4{grid-template-columns:1fr 1fr; gap:8px}
+  #pg-minhagrat .sel{max-width:none}
+}
+
 /* ---------- ajuda contextual ----------
    Cada painel trazia um parágrafo metodológico fixo embaixo do título. São
    explicações necessárias, mas não para ler toda vez: viram um botão «?» ao
@@ -612,17 +635,38 @@ main, .wrap, .pagina{min-width:0}
 .cofre .acoes .ok{background:var(--s1); border-color:var(--s1); color:#fff}
 .cofre .erro{color:var(--warn); font-size:12px; margin:11px 0 0; min-height:16px}
 
+/* ---------- menu no celular ----------
+   O menu em módulos não cabe numa faixa horizontal: no telefone ele vira
+   gaveta. Fica fora da tela, abre pelo botão flutuante e fecha ao escolher
+   um tópico ou ao tocar fora. */
+.abre-menu{
+  display:none; position:fixed; left:12px; top:12px; z-index:58;
+  width:40px; height:40px; align-items:center; justify-content:center;
+  border-radius:11px; border:1px solid var(--line); background:var(--surface);
+  color:var(--ink-2); box-shadow:var(--shadow); cursor:pointer;
+}
+.veu-menu{display:none; position:fixed; inset:0; z-index:54; background:rgba(12,16,21,.45)}
+
 @media (max-width:860px){
-  .app{grid-template-columns:1fr}
+  .app{grid-template-columns:1fr; gap:0}
   .lateral{
-    position:static; height:auto; flex-direction:row; overflow-x:auto; gap:6px;
-    margin:0; padding:9px 10px; min-width:0; max-height:none;
+    position:fixed; left:0; top:0; bottom:0; z-index:55;
+    width:min(84vw,290px); height:100vh; max-height:none; margin:0;
+    border-radius:0; border-left:0; border-top:0; border-bottom:0;
+    transform:translateX(0); transition:transform .18s ease;
   }
-  .topo-lateral, .navgrupo{display:none}
-  .nav{width:auto; white-space:nowrap; padding:7px 12px}
+  /* no telefone, «menu-fechado» quer dizer gaveta recolhida — e não o menu
+     estreito de ícones do computador, que não faz sentido aqui */
   body.menu-fechado .app{grid-template-columns:1fr}
-  body.menu-fechado .lateral{padding:9px 12px}
-  body.menu-fechado .nav > span{display:inline}
+  body.menu-fechado .lateral{transform:translateX(-100%); padding:13px 10px; align-items:stretch}
+  body.menu-fechado .lateral .mark, body.menu-fechado .navgrupo,
+  body.menu-fechado .nav > span, body.menu-fechado .nav .cad{display:revert}
+  body.menu-fechado .nav{justify-content:flex-start; padding:7px 10px}
+  body.menu-fechado .topo-lateral{padding:4px 4px 12px; justify-content:flex-start}
+  body.menu-fechado .abre-menu{display:flex}
+  body:not(.menu-fechado) .veu-menu{display:block}
+  main{padding-top:58px}
+  .wrap{padding-left:12px; padding-right:12px}
 }
 
 
@@ -1294,6 +1338,12 @@ body.escolhendo{overflow:hidden}
 </div>
 
 
+<button class="abre-menu" id="abre-menu" type="button" aria-label="Abrir o menu" title="Abrir o menu">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+       stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+</button>
+<div class="veu-menu" id="veu-menu" aria-hidden="true"></div>
+
 <div class="app">
   <aside class="lateral">
     <div class="topo-lateral">
@@ -1347,6 +1397,7 @@ body.escolhendo{overflow:hidden}
       </div></div><div class="navmod" data-mod="pes"><button class="navmod-t" type="button" data-abre="pes" aria-expanded="false"><span>Pessoas</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="fotos"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>Fotos da equipe</span></button>
       <button class="nav" type="button" data-pg="gratificacao"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10V7a6 6 0 1 1 12 0v3M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z"/></svg><span>Gratificação</span><span class="cad" title="Acesso restrito">&#128274;</span></button>
+      <button class="nav" type="button" data-pg="minhagrat"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Sua gratificação</span></button>
       </div></div><div class="navmod" data-mod="adm"><button class="navmod-t" type="button" data-abre="adm" aria-expanded="false"><span>Administração</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="dados"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4M8 13h8M8 17h5"/></svg><span>Atualização de dados</span></button>
       <button class="nav" type="button" data-pg="usuarios"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg><span>Usuários e permissões</span></button>
@@ -2513,7 +2564,10 @@ body.escolhendo{overflow:hidden}
               <option value="consulta">Consulta — sem gratificação</option>
               <option value="gestao">Gestão — vê gratificação</option>
               <option value="admin">Administrador — tudo</option>
+              <option value="operacional">Operacional — só a própria gratificação</option>
             </select></label>
+          <label class="campo-u"><span>Gratificação de</span>
+            <select class="sel" id="us-colab"><option value="">— sem gratificação própria —</option></select></label>
           <button class="btn primario" id="us-convidar" type="button">Enviar convite</button>
         </div>
         <label class="marca-op">
@@ -2686,6 +2740,33 @@ body.escolhendo{overflow:hidden}
 
   <p class="foot" id="foot"></p>
 </div>
+    </section>
+
+    <!-- ======================= SUA GRATIFICAÇÃO =======================
+         Página individual: mostra apenas os lançamentos da pessoa logada.
+         O filtro de verdade está no banco — a política de leitura da tabela
+         gratificacao só devolve as linhas do colaborador vinculado ao login.
+         Esta tela nunca pede dados de colegas nem da receita da empresa. -->
+    <section class="pagina" id="pg-minhagrat">
+      <div class="wrap">
+        <div class="cab"><div>
+          <h1 id="eu-titulo">Sua gratificação</h1>
+          <p id="eu-sub"></p>
+        </div></div>
+        <div class="filtros" id="eu-filtros"></div>
+        <div class="grade g4" id="eu-kpis"></div>
+        <div class="painel">
+          <h2>Por fechamento</h2>
+          <p>Quanto entrou em cada período já pago.</p>
+          <div class="rolagem-x" id="eu-periodos"></div>
+        </div>
+        <div class="painel">
+          <h2>Seus lançamentos</h2>
+          <p>Cada linha é um dia de trabalho ou um acerto do período.</p>
+          <div id="eu-tab"></div>
+        </div>
+        <p class="foot" id="eu-foot"></p>
+      </div>
     </section>
   </main>
 </div>
@@ -5593,6 +5674,24 @@ const EM_BREVE = {
   "margem-comp":    "Lamentamos, mas este tópico ainda está em processo de criação. Muito em breve será apresentado o comparativo entre a margem teórica e a real."
 };
 
+/* mesma caixa do aviso de «em construção», com título próprio: serve para
+   dizer a quem tem acesso operacional que aquele tópico não é dele. */
+function abreMsg(titulo, texto){
+  const box = el("aviso"), t = el("aviso-t");
+  if(t) t.textContent = titulo;
+  el("aviso-txt").textContent = texto;
+  box.hidden = false;
+  el("main").classList.add("borrado");
+  const fecha = () => {
+    box.hidden = true;
+    el("main").classList.remove("borrado");
+    if(t) t.textContent = "Em construção";
+  };
+  el("aviso-ok").onclick = fecha;
+  el("aviso-ok").focus();
+  box.onkeydown = ev => { if(ev.key === "Escape" || ev.key === "Enter") fecha(); };
+}
+
 function abreAviso(id){
   const box = el("aviso");
   el("aviso-txt").textContent = EM_BREVE[id];
@@ -5608,16 +5707,32 @@ el("menu").addEventListener("click", ev => {
   const b = ev.target.closest(".nav");
   if(!b) return;
   const id = b.dataset.pg;
+  if(b.dataset.bloq === "1") return abreMsg("Acesso restrito",
+    "Seu acesso é da equipe de campo e mostra apenas a sua gratificação. "
+    + "Este tópico é do time administrativo. Se precisar dele, fale com o setor administrativo.");
   if(EM_BREVE[id]) return abreAviso(id);
   /* a senha é pedida toda vez que se entra na aba, mesmo já tendo entrado antes */
   vaiPara(id);
+  /* no telefone a gaveta se fecha sozinha depois da escolha */
+  if(noCelular()) fechaGaveta(true);
 });
 
 /* recolher o menu lateral */
+const noCelular = () => window.matchMedia("(max-width: 860px)").matches;
+function fechaGaveta(fechar){
+  document.body.classList.toggle("menu-fechado", fechar);
+  const b = el("menu-toggle");
+  if(b) b.setAttribute("aria-expanded", String(!fechar));
+}
 el("menu-toggle").addEventListener("click", () => {
   const fechado = document.body.classList.toggle("menu-fechado");
   el("menu-toggle").setAttribute("aria-expanded", String(!fechado));
 });
+if(el("abre-menu")) el("abre-menu").addEventListener("click", () => fechaGaveta(false));
+if(el("veu-menu"))  el("veu-menu").addEventListener("click",  () => fechaGaveta(true));
+/* o telefone abre com a gaveta recolhida; o computador, como sempre esteve */
+if(noCelular()) fechaGaveta(true);
+window.addEventListener("resize", () => { if(!noCelular()) return; fechaGaveta(true); });
 
 /* ============================================================
    LUPA — abre qualquer gráfico ou tabela em tela cheia
@@ -6001,6 +6116,160 @@ window.GRAF = {tabelaPag, rsF, svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, 
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
                COR, MES, MES3, ANOS, alfa, brData, dt, iso};
+})();
+
+</script>
+<script type="text/plain" id="js-eu">
+/* ============================================================
+   SUA GRATIFICAÇÃO — a página individual.
+
+   Mostra SÓ o que é da pessoa logada. O corte verdadeiro é feito no banco:
+   a política de leitura da tabela `gratificacao` devolve apenas as linhas
+   cujo colaborador está vinculado ao perfil. Esta tela não pede, em momento
+   algum, dados de colegas nem a receita das obras.
+
+   Tudo o que está na base de fechamentos já foi conferido, aprovado e pago —
+   por isso não há conceito de «prévia» aqui.
+   ============================================================ */
+(() => {
+const P = window.PAINEL, G = window.GRAF;
+if(!P || !G) return;
+const {el, vaiPara, PAGINAS} = P;
+const {kpi, tabela, gBarras, esc, vazio, rs, rsC, nf, brData, COR} = G;
+
+const LIN = () => window.MINHA_GRAT || [];
+const n0  = v => { const x = +v; return isFinite(x) ? x : 0; };
+/* nem todo lançamento tem dia: acerto de período e pagamento avulso vêm sem
+   data, e nesses casos a coluna mostra um travessão em vez de quebrar. */
+const dia = d => d ? (brData(d) || "—") : "—";
+
+/* períodos do mais recente para o mais antigo: o de interesse fica em cima */
+function periodos(){
+  const m = new Map();
+  LIN().forEach(l => {
+    const k = l.fechamento || "(sem período)";
+    const o = m.get(k) || {chave: k, ini: l.fech_inicio || "", fim: l.fech_fim || "", total: 0, linhas: 0};
+    o.total += n0(l.total_rs);
+    o.linhas++;
+    if(l.fech_inicio && (!o.ini || l.fech_inicio < o.ini)) o.ini = l.fech_inicio;
+    if(l.fech_fim && (!o.fim || l.fech_fim > o.fim)) o.fim = l.fech_fim;
+    m.set(k, o);
+  });
+  return [...m.values()].sort((a, b) => String(b.fim).localeCompare(String(a.fim)));
+}
+
+let SEL = "";          /* "" = todos os períodos */
+
+const doRecorte = () => SEL ? LIN().filter(l => (l.fechamento || "(sem período)") === SEL) : LIN();
+
+/* composição do que a pessoa recebeu. O que não é produção, deslocamento nem
+   bônus entra em «outros acertos» — garantia de fim de semana, comissão,
+   complemento de experiência, desconto. Assim as quatro parcelas sempre
+   somam o total, sem sobra inexplicada. */
+function partes(ls){
+  const p = {prod: 0, desl: 0, bon: 0, tot: 0};
+  ls.forEach(l => {
+    p.prod += n0(l.gratificacao_rs);
+    p.desl += n0(l.deslocamento);
+    p.bon  += n0(l.bonus);
+    p.tot  += n0(l.total_rs);
+  });
+  p.outros = p.tot - p.prod - p.desl - p.bon;
+  return p;
+}
+
+const estreito = () => window.matchMedia("(max-width: 760px)").matches;
+
+function filtro(){
+  const ps = periodos();
+  const box = el("eu-filtros");
+  if(!box) return;
+  box.innerHTML =
+    /* classe própria: .fdrop é do motor de filtros da tela geral, que espera
+       um popover dentro de cada caixa e quebra ao encontrar um select solto */
+    `<div class="eu-filtro">
+       <label class="eyebrow" for="eu-per">Período de fechamento</label>
+       <select class="sel" id="eu-per">
+         <option value="">Todos os períodos (${nf(LIN().length)} lançamentos)</option>
+         ${ps.map(p => `<option value="${esc(p.chave)}"${p.chave === SEL ? " selected" : ""}>`
+                     + `${esc(p.chave)} · ${rs(p.total)}</option>`).join("")}
+       </select>
+     </div>`;
+  const s = el("eu-per");
+  if(s) s.onchange = () => { SEL = s.value; pinta(); };
+}
+
+function pinta(){
+  const ls = doRecorte(), p = partes(ls);
+  const quem = (window.PERFIL && window.PERFIL.colaborador) || "";
+  const tit = el("eu-titulo");
+  if(tit) tit.textContent = quem ? "Sua gratificação · " + quem : "Sua gratificação";
+  const sub = el("eu-sub");
+  if(sub) sub.textContent = SEL
+    ? "Período " + SEL + ". Valores já conferidos e pagos."
+    : "Todos os períodos já pagos. Use o filtro acima para ver um fechamento específico.";
+
+  el("eu-kpis").innerHTML =
+      kpi("Total recebido", rs(p.tot), SEL ? "neste fechamento" : "somando todos os períodos", {forte: true})
+    + kpi("Produção", rs(p.prod), "ensaios executados")
+    + kpi("Deslocamento", rs(p.desl), "trechos rodados")
+    + kpi(p.outros < 0 ? "Bônus e acertos" : "Bônus e outros", rs(p.bon + p.outros),
+          "garantias, comissões e ajustes", {fraco: true});
+
+  /* por fechamento: sempre o conjunto inteiro, para a pessoa se situar no tempo */
+  const ps = periodos().slice().reverse();
+  el("eu-periodos").innerHTML = ps.length
+    ? gBarras(ps.map(x => ({rot: (x.fim || x.chave).slice(0, 7), rot2: "", val: x.total,
+                            txt: rs(x.total), cor: x.chave === SEL ? COR[1] : COR[0]})), {bw: 46})
+    : vazio("Nenhum fechamento com lançamento seu até agora.");
+
+  /* lançamentos: em tela estreita vira lista; no computador, tabela */
+  const alvo = el("eu-tab");
+  const ord = ls.slice().sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+  if(!ord.length){
+    alvo.innerHTML = vazio(SEL ? "Nenhum lançamento seu neste período."
+                               : "Ainda não há lançamentos seus na base.");
+  }else if(estreito()){
+    alvo.innerHTML = `<div class="eu-lista">` + ord.map(l => `
+      <div class="eu-item">
+        <div class="eu-item-t"><b>${esc(dia(l.data))}</b><span>${rs(n0(l.total_rs))}</span></div>
+        <div class="eu-item-s">${esc(l.obra || "")} ${esc(l.cliente || "")}</div>
+        <div class="eu-item-s">${esc(l.servico || l.tipo_lancamento || "")}${
+           n0(l.qtd_paga) ? " · " + nf(n0(l.qtd_paga)) + " un. pagas" : ""}</div>
+        <div class="eu-item-v">
+          ${n0(l.gratificacao_rs) ? `<span>Produção ${rs(n0(l.gratificacao_rs))}</span>` : ""}
+          ${n0(l.deslocamento) ? `<span>Deslocamento ${rs(n0(l.deslocamento))}</span>` : ""}
+          ${n0(l.bonus) ? `<span>Bônus ${rs(n0(l.bonus))}</span>` : ""}
+          ${!n0(l.gratificacao_rs) && !n0(l.deslocamento) && !n0(l.bonus)
+             ? `<span>${esc(l.tipo_lancamento || "acerto do período")}</span>` : ""}
+        </div>
+      </div>`).join("") + `</div>`;
+  }else{
+    alvo.innerHTML = `<div class="rolagem-x">` + tabela(
+      ["Data", "Obra", "Serviço", "Tipo", "Qtd paga", "Produção", "Deslocamento", "Total"],
+      ord.map(l => [dia(l.data), l.obra || "—", l.servico || "—",
+                    l.tipo_lancamento || "—", nf(n0(l.qtd_paga)),
+                    rsC(n0(l.gratificacao_rs)), rsC(n0(l.deslocamento)), rsC(n0(l.total_rs))]),
+      ["Total", "", "", "", "", rsC(p.prod), rsC(p.desl), rsC(p.tot)]) + `</div>`;
+  }
+
+  const foot = el("eu-foot");
+  if(foot) foot.innerHTML = `<strong>${nf(ls.length)} lançamento${ls.length === 1 ? "" : "s"}`
+    + `${SEL ? " no período" : " no total"}.</strong> Esta página mostra apenas fechamentos já `
+    + `conferidos pela gerência e pagos. Se algum valor não bater com o que você recebeu, `
+    + `procure o setor administrativo.`;
+}
+
+/* a lista e a tabela trocam conforme a largura; redesenha ao virar o telefone */
+let t = null;
+window.addEventListener("resize", () => {
+  if(document.getElementById("pg-minhagrat") &&
+     !document.getElementById("pg-minhagrat").classList.contains("ativa")) return;
+  clearTimeout(t);
+  t = setTimeout(pinta, 180);
+});
+
+PAGINAS.minhagrat = () => { filtro(); pinta(); };
 })();
 
 </script>
@@ -6498,7 +6767,29 @@ window.DADOS_RECALC = recalcular;
 (() => {
 const {el, PAGINAS} = window.PAINEL;
 const SB = window.SB;
-const PAPEIS = {admin:"Administrador", gestao:"Gestão", consulta:"Consulta"};
+const PAPEIS = {admin:"Administrador", gestao:"Gestão", consulta:"Consulta",
+                operacional:"Operacional"};
+
+/* ---------- nomes de colaborador para o vínculo ----------
+   Saem dos próprios lançamentos, não da aba Colaboradores da planilha: há
+   gente com lançamento que não está naquela aba, e ficaria sem acesso. */
+let NOMES_COLAB = null;
+async function nomesColaborador(){
+  if(NOMES_COLAB) return NOMES_COLAB;
+  const s = new Set();
+  (window.DADOS || []).forEach(r => { if(r && r.co) s.add(String(r.co).trim()); });
+  if(!s.size){
+    const {data} = await SB.from("gratificacao").select("colaborador").limit(20000);
+    (data || []).forEach(r => { if(r.colaborador) s.add(String(r.colaborador).trim()); });
+  }
+  NOMES_COLAB = [...s].filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  return NOMES_COLAB;
+}
+const opcoesColab = (atual, nomes) =>
+  `<option value="">— sem gratificação própria —</option>`
+  + nomes.map(n => `<option value="${esc(n)}"${n === atual ? " selected" : ""}>${esc(n)}</option>`).join("")
+  + (atual && !nomes.includes(atual)
+      ? `<option value="${esc(atual)}" selected>${esc(atual)} (fora da base atual)</option>` : "");
 const FUNCAO = "/.netlify/functions/admin-usuarios";
 
 const esc = s => String(s == null ? "" : s)
@@ -6535,12 +6826,13 @@ async function carregarLista(){
   const alvo = el("us-lista");
   alvo.innerHTML = `<p class="fvazio">Carregando…</p>`;
   const {data, error} = await SB.from("perfis")
-    .select("user_id, nome, email, papel, ativo, criado_em").order("email");
+    .select("user_id, nome, email, papel, ativo, criado_em, colaborador").order("email");
   if(error){ alvo.innerHTML = `<p class="arq-erro">Não consegui listar: ${esc(error.message)}</p>`; return; }
 
+  const nomes = await nomesColaborador();
   const eu = window.PERFIL && window.PERFIL.email;
   alvo.innerHTML = `<table class="tab tab-usuarios">
-    <thead><tr><th>Pessoa</th><th>Perfil</th><th>Situação</th><th>Desde</th><th></th></tr></thead>
+    <thead><tr><th>Pessoa</th><th>Perfil</th><th>Gratificação de</th><th>Situação</th><th>Desde</th><th></th></tr></thead>
     <tbody>${(data || []).map(u => {
       const souEu = u.email === eu;
       return `<tr data-id="${u.user_id}" data-email="${esc(u.email)}">
@@ -6550,6 +6842,7 @@ async function carregarLista(){
               ${Object.entries(PAPEIS).map(([v, r]) =>
                 `<option value="${v}"${u.papel === v ? " selected" : ""}>${r}</option>`).join("")}
             </select></td>
+        <td><select class="sel mini" data-colab>${opcoesColab(u.colaborador || "", nomes)}</select></td>
         <td><label class="marca-op mini"><input type="checkbox" data-ativo
               ${u.ativo ? " checked" : ""}${souEu ? " disabled" : ""}><span>Liberado</span></label></td>
         <td class="num">${dia(u.criado_em)}</td>
@@ -6560,15 +6853,20 @@ async function carregarLista(){
   alvo.querySelectorAll("tr[data-id]").forEach(tr => {
     const id = tr.dataset.id, email = tr.dataset.email;
     const sel = tr.querySelector("[data-papel]"), chk = tr.querySelector("[data-ativo]");
-    const salva = async campo => {
-      const {error} = await SB.from("perfis")
-        .update({papel: sel.value, ativo: chk.checked}).eq("user_id", id);
+    const col = tr.querySelector("[data-colab]");
+    const salva = async () => {
+      const dados = {ativo: chk.checked, colaborador: col && col.value ? col.value : null};
+      if(sel && !sel.disabled) dados.papel = sel.value;
+      const {error} = await SB.from("perfis").update(dados).eq("user_id", id);
       if(error) return msg("Não consegui salvar: " + esc(error.message), "erro");
-      msg(`Perfil de <b>${esc(email)}</b> atualizado: ${PAPEIS[sel.value]}, `
-        + (chk.checked ? "liberado" : "bloqueado") + ".", "ok");
+      msg(`Perfil de <b>${esc(email)}</b> atualizado: ${PAPEIS[(sel && sel.value) || ""] || "—"}, `
+        + (chk.checked ? "liberado" : "bloqueado")
+        + (dados.colaborador ? `, gratificação de <b>${esc(dados.colaborador)}</b>` : "")
+        + ".", "ok");
     };
     if(sel) sel.onchange = salva;
     if(chk) chk.onchange = salva;
+    if(col) col.onchange = salva;
     const bx = tr.querySelector("[data-excluir]");
     if(bx) bx.onclick = async () => {
       if(!confirm(`Excluir o acesso de ${email}? A pessoa perde o login imediatamente.`)) return;
@@ -6587,14 +6885,36 @@ async function convidar(){
   const email = el("us-email").value.trim().toLowerCase();
   const nome  = el("us-nome").value.trim();
   const papel = el("us-papel").value;
+  const colab = (el("us-colab") && el("us-colab").value) || "";
   const semEmail = el("us-sememail").checked;
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg("Escreva um e-mail válido.", "erro");
+  if(papel === "operacional" && !colab)
+    return msg("Escolha de quem é a gratificação: sem esse vínculo o acesso operacional "
+             + "entra numa página vazia.", "erro");
 
   const bt = el("us-convidar");
   bt.disabled = true; bt.textContent = "Enviando…";
   msg("Criando o acesso…");
   try{
-    const d = await chamar({acao:"convidar", email, nome, papel, sem_email: semEmail});
+    /* A função que cria o usuário é a do Netlify, escrita quando só existiam
+       três papéis. Se ela ainda não conhecer «operacional», o acesso é criado
+       como consulta e o papel certo é gravado logo abaixo, no mesmo clique. */
+    let d, ajustar = false;
+    try{
+      d = await chamar({acao:"convidar", email, nome, papel, sem_email: semEmail});
+    }catch(err){
+      if(papel !== "operacional") throw err;
+      d = await chamar({acao:"convidar", email, nome, papel: "consulta", sem_email: semEmail});
+      ajustar = true;
+    }
+    /* vínculo com o colaborador (e o papel, quando a função não aceitou) */
+    if(colab || ajustar){
+      const mud = colab ? {colaborador: colab} : {};
+      if(ajustar) mud.papel = "operacional";
+      const {error: eu2} = await SB.from("perfis").update(mud).eq("email", email);
+      if(eu2) msg("Acesso criado, mas não consegui gravar o vínculo: " + esc(eu2.message)
+                + ". Ajuste na lista abaixo.", "erro");
+    }
     if(d.senha_provisoria){
       msg(`Acesso criado para <b>${esc(email)}</b>. Senha provisória: `
         + `<code>${esc(d.senha_provisoria)}</code> — entregue pessoalmente e peça para a pessoa `
@@ -6603,6 +6923,7 @@ async function convidar(){
       msg(`Convite enviado para <b>${esc(email)}</b>. Ela cria a própria senha pelo e-mail.`, "ok");
     }
     el("us-email").value = ""; el("us-nome").value = "";
+    if(el("us-colab")) el("us-colab").value = "";
     carregarLista();
   }catch(e){
     msg("Não consegui criar o acesso: " + esc(e.message), "erro");
@@ -6617,6 +6938,11 @@ function pgUsuarios(){
     el("us-sememail").onchange = () => {
       el("us-convidar").textContent = el("us-sememail").checked ? "Criar acesso" : "Enviar convite";
     };
+    /* a lista de nomes só é buscada uma vez por sessão */
+    nomesColaborador().then(ns => {
+      const s = el("us-colab");
+      if(s) s.innerHTML = opcoesColab("", ns);
+    });
   }
   carregarLista();
 }
@@ -11243,11 +11569,42 @@ async function lerMedicoes(){
 async function carregarTudo(){
   /* o perfil diz o papel; a política do banco já devolve só a linha da própria pessoa */
   const {data: perfis, error: e1} = await sb.from("perfis")
-    .select("nome, email, papel, ativo").limit(1);
+    .select("nome, email, papel, ativo, colaborador").limit(1);
   if(e1) throw new Error("não consegui ler o seu perfil: " + e1.message);
   const perfil = perfis && perfis[0];
   if(!perfil) throw new Error("seu usuário existe, mas ainda não tem perfil. Peça ao administrador para liberar o acesso.");
   if(!perfil.ativo) throw new Error("seu acesso ainda não foi liberado pelo administrador.");
+
+  /* ---- quem tem gratificação própria lê as PRÓPRIAS linhas ----
+     A política do banco já garante o corte; o filtro aqui existe para que
+     admin e gestão, que enxergam tudo, vejam nesta página apenas as deles. */
+  window.MINHA_GRAT = [];
+  if(perfil.colaborador){
+    const {data: minhas, error: eg} = await sb.from("gratificacao")
+      .select("fechamento,fech_inicio,fech_fim,data,maquina,obra,cliente,cidade,servico,"
+            + "cargo,funcao,qtd_paga,gratificacao_rs,bonus,deslocamento,km,trechos,"
+            + "tipo_lancamento,total_rs,producao_un")
+      .eq("colaborador", perfil.colaborador);
+    if(eg) throw new Error("não consegui ler a sua gratificação: " + eg.message);
+    window.MINHA_GRAT = minhas || [];
+  }
+
+  /* ---- carga enxuta do acesso operacional ----
+     Ele não vê nada da empresa, então nem pede: sem pacotes, sem medições,
+     sem comercial, sem pré-margem. Além de proteger, deixa a abertura rápida
+     no telefone, que é onde o pessoal de campo usa. */
+  if(perfil.papel === "operacional"){
+    window.PROD = PACOTE_VAZIO;
+    window.DADOS = [];
+    window.MED = [];
+    window.MED_FALTA = null;
+    window.COM = null;
+    window.PM = null;
+    window.FOTOS_DB = [];
+    window.CARGA_ESTADO = null;
+    window.PERFIL = perfil;
+    return perfil;
+  }
 
   /* os pacotes: a política devolve o de gratificação só para admin e gestão */
   const {data: pacotes, error: e2} = await sb.from("pacotes").select("conjunto, dados, atualizado_em");
@@ -11344,6 +11701,22 @@ function ajustarMenu(papel){
   /* atualização de dados, usuários e fotos voltaram para o menu: só administrador */
   if(papel !== "admin"){ some("dados"); some("usuarios"); some("fotos"); }
 
+  /* «Sua gratificação» só faz sentido para quem tem colaborador vinculado */
+  if(!(window.PERFIL && window.PERFIL.colaborador)) some("minhagrat");
+
+  /* acesso operacional: os tópicos da empresa continuam visíveis, mas
+     respondem com aviso de permissão. O bloqueio que vale é o do banco —
+     este aqui só explica, para o clique não parecer defeito. */
+  if(papel === "operacional"){
+    document.querySelectorAll('#menu .nav').forEach(b => {
+      if(b.dataset.pg === "minhagrat") return;
+      b.dataset.bloq = "1";
+      b.classList.add("nav-bloq");
+      if(!b.querySelector(".cad"))
+        b.insertAdjacentHTML("beforeend", '<span class="cad" title="Acesso restrito">&#128274;</span>');
+    });
+  }
+
   /* título de grupo que ficou sem nenhum item embaixo também sai */
   const filhos = [...document.querySelectorAll("#menu > *")];
   filhos.forEach((n, i) => {
@@ -11379,6 +11752,10 @@ function ligarPainel(papel){
   ajustarMenu(papel);
   rodar("js-corpo");      // painel de gratificação
   rodar("js-app");        // produção e resultado
+  rodar("js-eu");         // sua gratificação (página individual)
+  /* acesso operacional para por aqui: os scripts abaixo montam telas que ele
+     não vê e leem dados que ele não carregou */
+  if(papel === "operacional") return;
   rodar("js-dados");      // atualização de dados
   rodar("js-usuarios");   // usuários e permissões
   rodar("js-med");        // medições e recebimentos
@@ -11435,8 +11812,10 @@ async function entrarNoPainel(){
     document.body.classList.remove("entrando");
     const ent = el("entrada");
     if(ent) ent.setAttribute("aria-hidden", "true");
-    /* o painel abre direto no Panorama geral: não há mais escolha de aplicação */
-    if(window.PAINEL) window.PAINEL.vaiPara("panorama-geral");
+    /* o painel abre no Panorama geral; o acesso operacional abre direto
+       na própria gratificação, que é a única página dele */
+    if(window.PAINEL)
+      window.PAINEL.vaiPara(perfil.papel === "operacional" ? "minhagrat" : "panorama-geral");
     avisarCarga();
     if(window.SEM_DADOS){
       const m = el("dd-msg");
