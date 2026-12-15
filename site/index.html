@@ -3986,33 +3986,12 @@ const svg = (w, h, corpo) =>
   `<svg class="graf" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="height:${h}px"
         preserveAspectRatio="xMidYMin meet">${corpo}</svg>`;
 
-/* ---------- largura que cabe na tela ----------
-   Os gráficos nasceram com largura fixa por barra: com 50 semanas o desenho
-   passava de 2.000 px e a tela rolava de lado. Rolar de lado impede justamente
-   o que o gráfico existe para fazer — comparar uma semana com a outra de
-   relance. Agora a barra encolhe até o desenho caber na área de conteúdo, com
-   um mínimo para não virar um fio. Quem chamar pode desligar com {semEncolher}. */
-const LARG_UTIL = () => {
-  const m = document.querySelector("main");
-  const l = (m && m.clientWidth) || 1100;
-  return Math.max(l - 86, 280);        /* desconta recheio do painel */
-};
-function encolhe(n, bw, gap, o){
-  if(!n || (o && o.semEncolher)) return {bw, gap};
-  const alvo = LARG_UTIL();
-  const preciso = n*(bw+gap) + gap;
-  if(preciso <= alvo) return {bw, gap};
-  const k = Math.max((alvo - gap) / (n*(bw+gap)), 0.1);
-  return {bw: Math.max(bw*k, 3), gap: Math.max(gap*k, 1)};
-}
-
 /* barras verticais com rótulo em cima */
 function gBarras(itens, o){
   o = o || {};
+  const bw = o.bw || 52, gap = o.gap || 12, h = o.h || 250, topo = 24, base = o.base || 44;
   const n = itens.length;
   if(!n) return vazio();
-  const ger = encolhe(n, o.bw || 52, o.gap || 12, o);
-  const bw = ger.bw, gap = ger.gap, h = o.h || 250, topo = 24, base = o.base || 44;
   const w = Math.max(n*(bw+gap) + gap, 240);
   const max = Math.max(...itens.map(i => i.val), 0) || 1;
   const alt = h - topo - base;
@@ -4048,10 +4027,9 @@ function gBarras(itens, o){
 /* capacidade (fundo) x realizado (frente), com % em cima */
 function gSobre(itens, o){
   o = o || {};
+  const bw = o.bw || 40, gap = o.gap || 9, h = o.h || 300, topo = 22, base = 46;
   const n = itens.length;
   if(!n) return vazio();
-  const ger = encolhe(n, o.bw || 40, o.gap || 9, o);
-  const bw = ger.bw, gap = ger.gap, h = o.h || 300, topo = 22, base = 46;
   const w = Math.max(n*(bw+gap) + gap, 240);
   const max = Math.max(...itens.map(i => i.cap), 0) || 1;
   const alt = h - topo - base;
@@ -4097,14 +4075,9 @@ function gSobre(itens, o){
 /* barras agrupadas (orçado x realizado) com pílula de desvio */
 function gGrupos(grupos, series, o){
   o = o || {};
+  const bw = o.bw || 26, dentro = 4, gap = 22, h = o.h || 290, topo = o.topo || 62, base = 52;
   const n = grupos.length;
   if(!n) return vazio();
-  /* o grupo inteiro (todas as séries juntas) é que precisa caber */
-  const gw0 = series.length*(o.bw || 26) + (series.length-1)*4;
-  const ger = encolhe(n, gw0, 22, o);
-  const k = gw0 ? ger.bw / gw0 : 1;
-  const bw = Math.max((o.bw || 26) * k, 3), dentro = Math.max(4 * k, 1), gap = ger.gap;
-  const h = o.h || 290, topo = o.topo || 62, base = 52;
   const gw = series.length*bw + (series.length-1)*dentro;
   const w = Math.max(n*(gw+gap) + gap, 240);
   const max = Math.max(...grupos.flatMap(g => g.vals), 0) || 1;
@@ -4126,27 +4099,18 @@ function gGrupos(grupos, series, o){
        quem chamou indicar), para a comparação entre meses ser sempre do mesmo
        número; se não couber na largura do grupo, ninguém é escrito e o valor
        continua disponível ao passar o mouse e no detalhamento. */
-    /* TODAS as séries recebem rótulo, cada um sobre a sua barra. Antes só a
-       série principal era escrita, e um gráfico de orçado x realizado mostrava
-       o número de uma coluna e não o da outra — justamente as duas que a
-       pessoa está comparando. Quando as duas barras têm altura parecida, o
-       segundo rótulo sobe um degrau para os textos não se encostarem; se nem
-       assim couber na largura da barra, aquele rótulo sai e o valor continua
-       ao passar o mouse. */
-    const larguras = g.txts.map(t => String(t).length * 4.9);
-    const alturas  = g.vals.map(v => Math.max(v / max * alt, v > 0 ? 2 : 0));
+    const jPrin = series.length === 1 ? 0
+                : (o.serieBase !== undefined ? o.serieBase : 0);
+    const jMax = g.vals[jPrin] > 0 ? jPrin : -1;
+    const txtMax = jMax >= 0 ? String(g.txts[jMax]) : "";
+    const cabe = txtMax && txtMax.length * 5.4 <= gw + gap * 0.8;
     g.vals.forEach((v, j) => {
       const x = x0 + j*(bw+dentro);
-      const a = alturas[j], y = topo + alt - a;
-      const cabe = larguras[j] <= bw + dentro + gap * 0.55;
-      /* degrau: se a barra anterior tem topo a menos de 13 px daqui, o texto
-         desta sobe para não encavalar com o da vizinha */
-      const vizinho = j > 0 && g.vals[j-1] > 0 && Math.abs(alturas[j-1] - a) < 13;
-      const dy = vizinho ? 17 : 5;
+      const a = Math.max(v / max * alt, v > 0 ? 2 : 0), y = topo + alt - a;
       s += `<g><title>${esc(g.rot)} · ${esc(series[j].nome)}: ${esc(g.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" rx="2.5" fill="${series[j].cor}"></rect>`
-         + (v > 0 && cabe
-             ? `<text class="eixo2" x="${x + bw/2}" y="${y - dy}" style="text-anchor:middle">${esc(g.txts[j])}</text>`
+         + (v > 0 && j === jMax && cabe
+             ? `<text class="eixo2" x="${x0 + gw/2}" y="${y-5}" style="text-anchor:middle">${esc(g.txts[j])}</text>`
              : "")
          + `</g>`;
     });
@@ -6202,7 +6166,7 @@ function margemPorObra(){
   return m;
 }
 
-window.GRAF = {margemPorObra, tabelaPag, rsF, svg, encolhe, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
+window.GRAF = {margemPorObra, tabelaPag, rsF, svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
                COR, MES, MES3, ANOS, alfa, brData, dt, iso};
@@ -7761,9 +7725,28 @@ const r2 = v => v ? Math.round(v * 100) / 100 : 0;
 /* valor de serviço: em branco vira null, zero explícito continua zero.
    A diferença importa no ticket médio — veja o comentário no js-com. */
 const vSrv = v => (v === null || v === undefined || v === "") ? null : r2(nu(v));
+/* ---------- data que chegou como número ----------
+   Quando a célula perde o formato de data no Excel, ela vira o número de série
+   do Excel (46087 = 17/03/2026) e o leitor de planilha não a devolve como
+   Date. Era o caso de 129 fechamentos de 2026: o painel os descartava por
+   falta de data e a tela mostrava R$ 2,8 mi no lugar de R$ 10,5 mi. Agora o
+   número de série é convertido; a faixa aceita vai de 1950 a 2149, para um
+   valor qualquer digitado na coluna errada não virar data.
+   Texto no formato brasileiro (15/12/2026) também é aceito. */
+const serialData = n => {
+  if(typeof n !== "number" || !isFinite(n) || n < 18264 || n > 91312) return "";
+  const ms = Math.round((n - 25569) * 86400000);     /* 25569 = 1970-01-01 */
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${q(d.getUTCMonth()+1)}-${q(d.getUTCDate())}`;
+};
+const dataBR = t => {
+  const m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(t);
+  return m ? `${m[3]}-${q(+m[2])}-${q(+m[1])}` : "";
+};
 const iso = v => v instanceof Date
   ? `${v.getFullYear()}-${q(v.getMonth()+1)}-${q(v.getDate())}`
-  : (/^\d{4}-\d{2}-\d{2}/.test(tx(v)) ? tx(v).slice(0,10) : "");
+  : (typeof v === "number" ? serialData(v)
+     : (/^\d{4}-\d{2}-\d{2}/.test(tx(v)) ? tx(v).slice(0,10) : dataBR(tx(v))));
 
 /* as colunas exigidas. Falta uma, o arquivo é recusado dizendo qual. */
 /* os nomes vão SEM espaço no fim: o leitor apara todo cabeçalho antes de
@@ -8014,7 +7997,7 @@ if(document.querySelector(".pagina.ativa") && document.querySelector(".pagina.at
 (() => {
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
-const {svg, kpi, tabela, encolhe, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
+const {svg, kpi, tabela, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
        segmentado, ligaDica, quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC,
        COR, MES, MES3, alfa, brData, iso} = G;
 const criarBarra = window.BARRA_FABRICA;
@@ -8071,9 +8054,8 @@ const METAS = (TEM && C.metas) || [];
    ============================================================ */
 function gPilha(itens, series, o){
   o = o || {};
+  const bw = o.bw || 34, gap = o.gap || 9, h = o.h || 300, topo = 30, base = 52;
   if(!itens.length) return vazio();
-  const ger = encolhe(itens.length, o.bw || 34, o.gap || 9, o);
-  const bw = ger.bw, gap = ger.gap, h = o.h || 300, topo = 30, base = 52;
   const w = Math.max(itens.length*(bw+gap) + gap, 240);
   /* escala imposta de fora: é o que faz dois períodos ficarem comparáveis */
   const max = o.max || Math.max(...itens.map(i => i.vals.reduce((a,b) => a+b, 0)), 0) || 1;
