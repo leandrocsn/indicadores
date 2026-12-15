@@ -11662,8 +11662,18 @@ async function lerMedicoes(){
 /* ---------- carga dos dados ---------- */
 async function carregarTudo(){
   /* o perfil diz o papel; a política do banco já devolve só a linha da própria pessoa */
+  /* ---- o perfil é buscado PELO USUÁRIO LOGADO, nunca «a primeira linha» ----
+     A política de perfis devolve a própria linha para quem é comum, mas TODAS
+     para quem é administrador. Sem o filtro abaixo, um «limit(1)» trazia uma
+     linha qualquer da tabela: o administrador entrava vendo o nome, o papel e
+     a gratificação de outra pessoa. A ordem só parecia certa enquanto ninguém
+     editava a tabela — qualquer alteração muda a linha que vem primeiro. */
+  const {data: {user} = {}, error: eu0} = await sb.auth.getUser();
+  if(eu0 || !user) throw new Error("não consegui identificar o seu usuário. Entre de novo.");
   const {data: perfis, error: e1} = await sb.from("perfis")
-    .select("nome, email, papel, ativo, colaborador").limit(1);
+    .select("nome, email, papel, ativo, colaborador")
+    .eq("user_id", user.id)
+    .limit(1);
   if(e1) throw new Error("não consegui ler o seu perfil: " + e1.message);
   const perfil = perfis && perfis[0];
   if(!perfil) throw new Error("seu usuário existe, mas ainda não tem perfil. Peça ao administrador para liberar o acesso.");
