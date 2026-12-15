@@ -395,6 +395,12 @@ body.menu-fechado .nav{justify-content:center; padding:9px 0}
   color:var(--ink); font-size:12px; line-height:1.5;
 }
 .carga-aviso b{color:#c0392b}
+/* controle de período visível dos gráficos do dia */
+.pd-nav{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 12px}
+.pd-nav-t{font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-3)}
+.pd-nav label{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-2)}
+.btn.mini{padding:4px 10px; font-size:12px; border-radius:8px}
+.sel.mini{padding:3px 8px; font-size:12px}
 
 /* ---------- Sua gratificação ----------
    Cabeçalho com a foto da pessoa, do mesmo jeito que ela aparece na tela
@@ -1487,6 +1493,7 @@ body.escolhendo{overflow:hidden}
         </div>
       </div>
       <div class="slot" data-slot></div>
+      <div class="pd-nav" id="pd-nav" hidden></div>
 
       <div class="grade g2">
         <div class="painel">
@@ -3888,6 +3895,30 @@ function rotSem(k){
   p.setUTCDate(p.getUTCDate() + ((3 - diaISO(p) + 7) % 7));
   return {n: Math.round((d - p) / 6048e5) + 1, m: mes, a: ano};
 }
+/* ---------- intervalo real da semana ----------
+   A chave da semana é a quarta-feira, e o rótulo mostrava só o número dentro
+   do mês («5 dez»). Na virada do ano isso enganava: a coluna «5 dez» continha
+   um lançamento de 02/01/2026. O intervalo de segunda a domingo é escrito por
+   extenso, inclusive quando atravessa o mês ou o ano. */
+function limitesSemana(k){
+  const q = dt(k);
+  const seg = new Date(q.getTime()); seg.setUTCDate(seg.getUTCDate() - 2);
+  const dom = new Date(q.getTime()); dom.setUTCDate(dom.getUTCDate() + 4);
+  return {de: iso(seg), ate: iso(dom)};
+}
+const ddmm = d => d.slice(8,10) + "/" + d.slice(5,7);
+/* curto para o eixo: «15/12 a 21/12»; com ano quando a semana muda de ano */
+function semanaCurta(k){
+  const {de, ate} = limitesSemana(k);
+  return de.slice(0,4) === ate.slice(0,4)
+    ? `${ddmm(de)} a ${ddmm(ate)}`
+    : `${ddmm(de)}/${de.slice(2,4)} a ${ddmm(ate)}/${ate.slice(2,4)}`;
+}
+/* por extenso, para seleção, detalhe e avisos */
+function semanaLonga(k){
+  const {de, ate} = limitesSemana(k);
+  return `${brData(de)} a ${brData(ate)}`;
+}
 const diaSemana = s => ["domingo","segunda","terça","quarta","quinta","sexta","sábado"][dt(s).getUTCDay()];
 const rotDia = k => { const n = diaSemana(k); return n === "domingo" || n === "sábado" ? n : n + "-feira"; };
 const brData = s => s.split("-").reverse().join("/");
@@ -3986,6 +4017,123 @@ const svg = (w, h, corpo) =>
   `<svg class="graf" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="height:${h}px"
         preserveAspectRatio="xMidYMin meet">${corpo}</svg>`;
 
+/* ---------- arruma os rótulos depois de desenhados ----------
+   A geometria do SVG só é conhecida depois que o navegador desenha, com a
+   fonte carregada. Esta passada mede cada valor, afasta o que colide subindo
+   em degraus, reduz para o mínimo legível se ainda encostar e, em último caso,
+   recolhe o rótulo — que continua disponível ao passar o mouse e, nos gráficos
+   densos, na faixa de valores. Nada aqui muda escala, dado ou cálculo. */
+function arrumaRotulos(raiz){
+  (raiz || document).querySelectorAll("svg.graf").forEach(sv => {
+    const vb = sv.viewBox.baseVal;
+    if(!vb || !vb.width) return;
+    const txts = [...sv.querySelectorAll("text.vnum:not(.vgira):not(.vfx)")];
+    if(!txts.length) return;
+    txts.forEach(t => {            /* volta ao estado original antes de medir */
+      t.style.display = "";
+      if(t.dataset.y) t.setAttribute("y", t.dataset.y);
+      if(t.dataset.px0) t.style.fontSize = t.dataset.px0;
+    });
+    const caixas = [];
+    const bb = t => { const b = t.getBBox(); return {x:b.x, y:b.y, w:b.width, h:b.height}; };
+    const bate = (a, b) => a.x < b.x+b.w+1 && b.x < a.x+a.w+1 && a.y < b.y+b.h+1 && b.y < a.y+a.h+1;
+    for(const t of txts){
+      let c = bb(t), tentativas = 0;
+      /* sai do desenho? traz para dentro */
+      if(c.y < 0){ t.setAttribute("y", String(+t.getAttribute("y") - c.y + 1)); c = bb(t); }
+      if(c.x < 0 || c.x + c.w > vb.width){
+        /* texto que estoura a lateral: ancora para dentro em vez de ser cortado */
+        const anc = c.x < 0 ? "start" : "end";
+        t.setAttribute("text-anchor", anc);
+        t.setAttribute("x", String(anc === "start" ? 2 : vb.width - 2));
+        c = bb(t);
+      }
+      while(tentativas < 3 && caixas.some(o => bate(c, o))){
+        t.setAttribute("y", String(+t.getAttribute("y") - 13));
+        c = bb(t); tentativas++;
+      }
+      if(caixas.some(o => bate(c, o))){
+        if(!t.dataset.px0) t.dataset.px0 = t.style.fontSize || "";
+        t.style.fontSize = VAL_MIN + "px";
+        c = bb(t);
+      }
+      if(c.y < 0 || caixas.some(o => bate(c, o))){ t.style.display = "none"; continue; }
+      caixas.push(c);
+    }
+  });
+}
+
+/* ---------- concordância de número ----------
+   «1 recebimentos no recorte» aparecia em cartões, rodapés e avisos. A flexão
+   passa a sair de um lugar só: quem escreve a contagem escolhe o singular e o
+   plural, e o número decide. Vale para 0 (plural), 1 (singular) e 2 ou mais. */
+function nfp(v, sing, plur, casas){
+  const n = +v || 0;
+  return nf(n, casas || 0) + " " + (Math.abs(n) === 1 ? sing : plur);
+}
+/* só a palavra, quando o número já foi escrito antes */
+const pl = (v, sing, plur) => (Math.abs(+v || 0) === 1 ? sing : plur);
+
+/* ============================================================
+   RÓTULOS DE VALOR — tipografia e medição únicas
+   A diretoria lê os números projetados, sem mouse. Então todo valor tem de
+   caber no desenho e ser medido de verdade: o canvas usa a MESMA fonte do
+   painel, em vez de estimar por quantidade de caracteres (a estimativa
+   escondia rótulos que caberiam e deixava passar outros que não cabiam).
+   ============================================================ */
+const VAL_PX = 12, VAL_MIN = 11, VAL_PESO = 600;
+/* aspas SIMPLES: esta string entra num atributo style="…", e aspas duplas
+   aqui truncavam o atributo inteiro — o rótulo ficava sem tamanho, sem peso e
+   sem algarismo tabular, herdando 14 px do CSS do gráfico. */
+const FONTE_VAL = "'IBM Plex Sans', system-ui, -apple-system, sans-serif";
+let _med = null;
+function medeTxt(t, px, peso){
+  px = px || VAL_PX; peso = peso || VAL_PESO;
+  if(!_med){
+    const c = document.createElement("canvas");
+    _med = c.getContext("2d");
+  }
+  _med.font = `${peso} ${px}px ${FONTE_VAL}`;
+  return _med.measureText(String(t)).width;
+}
+/* estilo único de todo valor desenhado dentro de um gráfico */
+const estiloVal = (px, cor) =>
+  `font-family:${FONTE_VAL}; font-variant-numeric:tabular-nums; font-weight:${VAL_PESO};`
+  + ` font-size:${px || VAL_PX}px; fill:${cor || "var(--ink)"}`;
+/* um valor na horizontal */
+const valH = (x, y, t, o) => {
+  o = o || {};
+  return `<text class="vnum${o.cls ? " " + o.cls : ""}" data-y="${y}" x="${x}" y="${y}" text-anchor="${o.anc || "middle"}"`
+       + ` pointer-events="none" style="${estiloVal(o.px, o.cor)}">${esc(t)}</text>`;
+};
+/* um valor em pé, para coluna estreita: gira o número inteiro, nunca letra a letra */
+const valV = (x, y, t, o) => {
+  o = o || {};
+  return `<text class="vnum vgira" data-y="${y}" x="${x}" y="${y}" text-anchor="${o.anc || "start"}"`
+       + ` pointer-events="none" transform="rotate(-90 ${x} ${y})"`
+       + ` style="${estiloVal(o.px, o.cor)}">${esc(t)}</text>`;
+};
+/* faixa de valores abaixo do eixo: uma linha por série, colunas alinhadas às
+   categorias. É a saída quando a densidade não deixa rotular dentro do desenho
+   — o número continua visível sem mouse, que é o que a apresentação exige.
+   Ausência vira traço; zero real continua zero. */
+function faixaVals(cfg){
+  const {X, y0, series, n, larguraCol} = cfg;
+  let s = "", y = y0;
+  series.forEach(se => {
+    if(se.cor) s += `<rect x="2" y="${y-8}" width="7" height="7" rx="1.5" fill="${se.cor}"></rect>`;
+    for(let i = 0; i < n; i++){
+      const t = se.txts[i];
+      const txt = (t === null || t === undefined || t === "") ? "\u2013" : String(t);
+      let px = VAL_PX;
+      if(larguraCol && medeTxt(txt, px) > larguraCol - 3){ px = VAL_MIN; }
+      s += valH(X(i), y, txt, {px, cor: "var(--ink-2)", cls: "vfx"});
+    }
+    y += 18;
+  });
+  return {svg: s, altura: series.length * 18 + 4};
+}
+
 /* barras verticais com rótulo em cima */
 function gBarras(itens, o){
   o = o || {};
@@ -4006,7 +4154,7 @@ function gBarras(itens, o){
     const gCls = it.chave ? ` class="clicavel" data-sel="${esc(String(it.chave))}"` : "";
     s += `<g${gCls}${apaga}><title>${esc(it.rot)}${it.rot2 ? " " + esc(it.rot2) : ""}: ${esc(it.txt)}</title>`
        + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" rx="3" fill="${it.cor || COR[0]}"></rect>`
-       + `<text class="vlr" x="${x+bw/2}" y="${y-7}" text-anchor="middle">${esc(it.txt)}</text>`
+       + valH(x+bw/2, y-7, it.txt)
        + `<text class="eixo" x="${x+bw/2}" y="${h-base+16}" text-anchor="middle">${esc(it.rot)}</text>`
        + (it.rot2 ? `<text class="eixo2" x="${x+bw/2}" y="${h-base+30}" text-anchor="middle">${esc(it.rot2)}</text>` : "")
        + `</g>`;
@@ -4043,15 +4191,15 @@ function gSobre(itens, o){
     const apagaS = selS && !o.selecao.has(it.chave) ? ' opacity=".28"' : "";
     s += `<g${it.chave ? ` class="clicavel" data-sel="${esc(String(it.chave))}"` : ""}${apagaS}><title>${esc(it.rot)}: ${esc(it.txtReal)} de ${esc(it.txtCap)} (${pct(u)})</title>`
        + `<rect x="${x}" y="${yc}" width="${bw}" height="${ac}" rx="3" fill="${it.corFundo || "var(--surface-3)"}"></rect>`
-       + `<text class="eixo2" x="${x+bw/2}" y="${yc-6}" text-anchor="middle">${esc(it.txtCap)}</text>`
+       + valH(x+bw/2, yc-6, it.txtCap, {cor: "var(--ink-2)", px: VAL_MIN})
        + `<rect class="barra" x="${x}" y="${yr}" width="${bw}" height="${ar}" rx="3" fill="${it.cor || "var(--s3)"}"></rect>`
        + (it.real > 0 ? (
            /* com a barra da frente quase do tamanho da de trás, o percentual batia
               no valor total. Quando há espaço, ele entra DENTRO da barra. */
            (o.pctDentro && ar >= 26)
-             ? `<text x="${x+bw/2}" y="${yr+15}" text-anchor="middle" style="font-size:10.5px; font-weight:700; fill:#fff">${esc(it.txtPct || pct(u))}</text>`
-             : `<text class="vlr" x="${x+bw/2}" y="${yr-6}" text-anchor="middle" style="font-size:10px${it.corPct ? "; fill:" + it.corPct + "; font-weight:700" : ""}">${esc(it.txtPct || pct(u))}</text>`)
-                      + `<text x="${x+bw/2}" y="${topo+alt+13}" text-anchor="middle" style="font-size:9.5px; fill:var(--ink-3)">${esc(it.txtReal)}</text>` : "")
+             ? valH(x+bw/2, yr+16, it.txtPct || pct(u), {cor: "#fff"})
+             : valH(x+bw/2, yr-6, it.txtPct || pct(u), {cor: it.corPct || "var(--ink)"}))
+                      + valH(x+bw/2, topo+alt+14, it.txtReal, {cor: "var(--ink-2)", px: VAL_MIN}) : "")
        + `<text class="eixo" x="${x+bw/2}" y="${h-base+26}" text-anchor="middle">${esc(it.rot)}</text>`
        + `</g>`;
     if(it.sub && it.sub !== mesAnt){
@@ -4075,14 +4223,50 @@ function gSobre(itens, o){
 /* barras agrupadas (orçado x realizado) com pílula de desvio */
 function gGrupos(grupos, series, o){
   o = o || {};
-  const bw = o.bw || 26, dentro = 4, gap = 22, h = o.h || 290, topo = o.topo || 62, base = 52;
+  let bw = o.bw || 26, dentro = 4, gap = 22;
+  const h = o.h || 290, topo = o.topo || 62, base = 52;
   const n = grupos.length;
   if(!n) return vazio();
-  const gw = series.length*bw + (series.length-1)*dentro;
+  /* {cabe:true}: o desenho se ajusta à largura do contêiner, para os doze
+     meses aparecerem de uma vez no Comparativo anual, inclusive com o menu
+     aberto. A fonte dos valores não muda — quem encolhe é a geometria, e o
+     que não couber desce para a faixa de valores. */
+  /* {cabe} vale no desktop. Numa tela estreita, espremer doze meses deixaria
+     o número ilegível: lá o gráfico rola, com os rótulos alinhados. */
+  const largAlvo = (o.largura || (document.querySelector("main") || {}).clientWidth || 1180) - 54;
+  if(o.cabe && largAlvo >= 900){
+    const alvo = largAlvo;
+    const precisa = n*(series.length*bw + (series.length-1)*dentro + gap) + gap;
+    if(precisa > alvo){
+      const k = Math.max((alvo - gap) / (precisa - gap), 0.34);
+      bw = Math.max(bw*k, 7); dentro = Math.max(dentro*k, 1.5); gap = Math.max(gap*k, 6);
+    }
+  }
+  let gw = series.length*bw + (series.length-1)*dentro;
+  /* ---- decide a leitura ANTES de desenhar ----
+     Se algum valor não couber sobre a sua barra, o gráfico inteiro passa a ler
+     pela faixa abaixo do eixo. Nesse caso a coluna precisa comportar o maior
+     número, senão os textos da faixa se encostam — era o que recolhia doze
+     valores no Panorama. Com {cabe}, a largura é mandatória e a faixa usa o
+     tamanho mínimo em vez de alargar o desenho. */
+  const maiorTxt = Math.max(...grupos.flatMap(g => g.txts.map(t => medeTxt(t))), 0);
+  const maiorMin = Math.max(...grupos.flatMap(g => g.txts.map(t => medeTxt(t, VAL_MIN))), 0);
+  const preFaixa = maiorTxt > bw + dentro && maiorMin > bw + dentro + gap * 0.55;
+  if(preFaixa && maiorMin + 8 > gw + gap){
+    /* a coluna precisa comportar o maior número da faixa. Com {cabe}, cresce
+       só até a largura disponível: além dela, a rolagem local é preferível a
+       números encostados. */
+    let novo = maiorMin + 8 - gw;
+    if(o.cabe && largAlvo >= 900) novo = Math.min(novo, Math.max((largAlvo - gap) / n - gw, gap));
+    gap = Math.max(gap, novo);
+  }
+  gw = series.length*bw + (series.length-1)*dentro;
   const w = Math.max(n*(gw+gap) + gap, 240);
   const max = Math.max(...grupos.flatMap(g => g.vals), 0) || 1;
   const alt = h - topo - base;
-  let s = "";
+  /* as marcas vão primeiro e os rótulos depois, para nenhum número ficar
+     escondido atrás de uma barra desenhada em seguida */
+  let s = "", rotulos = "", semEspaco = false;
   grupos.forEach((g, i) => {
     const x0 = gap + i*(gw+gap);
     const sel = o.selecao && o.selecao.size;
@@ -4099,20 +4283,41 @@ function gGrupos(grupos, series, o){
        quem chamou indicar), para a comparação entre meses ser sempre do mesmo
        número; se não couber na largura do grupo, ninguém é escrito e o valor
        continua disponível ao passar o mouse e no detalhamento. */
-    const jPrin = series.length === 1 ? 0
-                : (o.serieBase !== undefined ? o.serieBase : 0);
-    const jMax = g.vals[jPrin] > 0 ? jPrin : -1;
-    const txtMax = jMax >= 0 ? String(g.txts[jMax]) : "";
-    const cabe = txtMax && txtMax.length * 5.4 <= gw + gap * 0.8;
+    /* TODA série recebe o seu valor. A regra antiga escrevia só a série
+       principal e descartava o resto por estimativa de caracteres: num orçado
+       x realizado, metade da comparação ficava sem número. Agora o texto é
+       medido na fonte real e tem três posições possíveis, nesta ordem:
+       deitado acima da barra, em pé acima da barra, em pé dentro dela. O que
+       não couber em nenhuma vai para a faixa de valores abaixo do eixo. */
+    const alturas = g.vals.map(v => Math.max(v / max * alt, v > 0 ? 2 : 0));
     g.vals.forEach((v, j) => {
-      const x = x0 + j*(bw+dentro);
-      const a = Math.max(v / max * alt, v > 0 ? 2 : 0), y = topo + alt - a;
+      const x = x0 + j*(bw+dentro), a = alturas[j], y = topo + alt - a;
+      const t = String(g.txts[j] === null || g.txts[j] === undefined ? "" : g.txts[j]);
       s += `<g><title>${esc(g.rot)} · ${esc(series[j].nome)}: ${esc(g.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" rx="2.5" fill="${series[j].cor}"></rect>`
-         + (v > 0 && j === jMax && cabe
-             ? `<text class="eixo2" x="${x0 + gw/2}" y="${y-5}" style="text-anchor:middle">${esc(g.txts[j])}</text>`
-             : "")
          + `</g>`;
+      if(!(v > 0) || !t) return;
+      /* decisão única para o gráfico inteiro: se o maior valor não cabe sobre
+         a barra, nenhum valor é escrito ali — todos vão para a faixa. Rotular
+         só os curtos deixava metade dos meses sem número e os poucos escritos
+         encostando uns nos outros. */
+      if(preFaixa){ semEspaco = true; return; }
+      const larg = medeTxt(t), largMin = medeTxt(t, VAL_MIN);
+      const cx = x + bw/2;
+      /* o vizinho mais alto e próximo empurra o texto para cima */
+      const perto = (alturas[j-1] !== undefined && Math.abs(alturas[j-1] - a) < 14)
+                 || (alturas[j+1] !== undefined && Math.abs(alturas[j+1] - a) < 14);
+      /* orientação consistente no conjunto: ou todos deitados acima da barra,
+         ou o gráfico inteiro passa a usar a faixa de valores. Misturar deitado
+         com em pé no mesmo desenho embaralha a leitura e foi o que mais gerou
+         cruzamento de textos. */
+      if(larg <= bw + dentro){
+        rotulos += valH(cx, y - (perto && j % 2 ? 18 : 6), t);
+      }else if(largMin <= bw + dentro + gap * 0.55){
+        rotulos += valH(cx, y - (perto && j % 2 ? 18 : 6), t, {px: VAL_MIN});
+      }else{
+        semEspaco = true;
+      }
     });
     /* a pílula embaixo do grupo: ou o desvio, ou um texto que quem chamou definiu */
     if(g.pilula){
@@ -4138,8 +4343,21 @@ function gGrupos(grupos, series, o){
        + ` data-dados="${esc(series.map((se, j) => se.nome + "|" + g.txts[j]).join("§")
             + (g.pilula ? "§" + (o.rotuloPilula || "Atingimento") + "|" + g.pilula.txt : ""))}"></rect>`;
   });
+  /* rótulos por último, acima de todas as barras; e o que não coube no desenho
+     desce para a faixa de valores, alinhada às categorias */
+  let hh = h;
+  if(semEspaco){
+    rotulos = "";                      /* a leitura passa a ser só pela faixa */
+    const X = i => gap + i*(gw+gap) + gw/2;
+    const fx = faixaVals({X, y0: h + 14, n,
+      larguraCol: gw + gap,
+      series: series.map((se, j) => ({cor: se.cor, txts: grupos.map(g => g.txts[j])}))});
+    s += fx.svg;
+    hh = h + 14 + fx.altura;
+  }
+  s += rotulos;
   /* a legenda sai de graça das próprias séries: ninguém precisa adivinhar a cor */
-  return svg(w, h, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome: se.nome, cor: se.cor}))));
+  return svg(w, hh, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome: se.nome, cor: se.cor}))));
 }
 
 /* barras horizontais */
@@ -4180,7 +4398,7 @@ function gBarrasH(itens, o){
        + `<text class="eixo" x="${rotL-9}" y="${y+alt/2+4}" text-anchor="end" style="fill:var(--ink-2)">${esc(curto(it.rot))}</text>`
        + `<rect x="${rotL}" y="${y+3}" width="${barMax}" height="${alt-6}" rx="3" fill="var(--surface-2)"></rect>`
        + `<rect class="barra" x="${rotL}" y="${y+3}" width="${a}" height="${alt-6}" rx="3" fill="${it.cor || COR[0]}"></rect>`
-       + `<text class="vlr" x="${rotL+barMax+8}" y="${y+alt/2+4}">${esc(it.txt)}</text></g>`;
+       + valH(rotL+barMax+8, y+alt/2+4, it.txt, {anc: "start"}) + `</g>`;
   });
   /* faixa de leitura em toda barra; com chave, a barra inteira clica */
   if(!o.semDica) itens.forEach((it, i) => {
@@ -4227,10 +4445,15 @@ function gLinha(pts, o){
 /* duas linhas acumuladas, com faixa de leitura para o pop-up */
 function gLinhas(rots, series, o){
   o = o || {};
-  const h = o.h || 270, topo = 22, base = 40, lado = 26;
+  /* lado maior: com 26 px os textos das pontas saíam uns 5 px para fora do
+     desenho em Ensaios e preço médio */
+  const h = o.h || 270, topo = 22, base = 40, lado = o.lado || 46;
   const n = rots.length;
   if(!n) return vazio();
-  const w = Math.max(n*74 + lado*2, 280);
+  /* largCol: a distância entre categorias pode vir de fora, para este gráfico
+     ficar exatamente sobre as barras do gráfico vizinho */
+  const passoCol = o.largCol || 74;
+  const w = Math.max(n*passoCol + lado*2, 280);
   /* ponto ausente é LACUNA, não zero: null/undefined interrompe a linha em vez
      de desenhar um valor que não existe. Série sem nenhum ponto válido some. */
   const vale = v => v !== null && v !== undefined && isFinite(v);
@@ -4254,12 +4477,38 @@ function gLinhas(rots, series, o){
   });
   const ult = n - 1;
   const ultVal = se => { for(let i = ult; i >= 0; i--) if(vale(se.vals[i])) return i; return -1; };
-  series.map((se, i) => ({i, se, iv: ultVal(se)})).filter(o2 => o2.iv >= 0)
-    .map(o2 => ({...o2, y: Y(o2.se.vals[o2.iv])})).sort((a,b) => a.y - b.y).forEach((o2, k) => {
-    const se = series[o2.i];
-    /* o rótulo do fim mostra o último ponto VÁLIDO da série, não o último índice */
-    s += `<text class="vlr" x="${X(ult)-8}" y="${Math.min(o2.y, topo+14) + k*15}" text-anchor="end" style="font-size:10.5px; fill:${se.cor}">${esc(se.fmt(se.vals[o2.iv]))}</text>`;
-  });
+  /* ---- valores de cada ponto, sem depender do mouse ----
+     Antes só o último ponto de cada série era escrito: num gráfico de 51
+     semanas e 3 séries, 153 pontos e 3 números. Agora, se os pontos tiverem
+     folga horizontal, todo ponto é rotulado (séries alternando acima e abaixo
+     para não se encostarem); se não tiverem, os valores descem para a faixa
+     alinhada às categorias, uma linha por série. */
+  let rotPontos = "", usaFaixa = false;
+  const passo = n > 1 ? X(1) - X(0) : w;
+  const maiorTxt = Math.max(...series.flatMap(se =>
+    se.vals.filter(vale).map(v => medeTxt(se.fmt ? se.fmt(v) : v))), 0);
+  if(n <= 1 || maiorTxt + 6 > passo || series.length > 3){
+    usaFaixa = true;
+  }else{
+    series.forEach((se, k) => {
+      const acima = k % 2 === 0;
+      se.vals.forEach((v, i) => {
+        if(!vale(v)) return;
+        const y = Y(v);
+        rotPontos += valH(X(i), acima ? Math.max(y - 8, topo + 10) : Math.min(y + 15, topo + alt),
+                          se.fmt ? se.fmt(v) : v, {cor: se.cor});
+      });
+    });
+  }
+  if(usaFaixa){
+    /* mesmo com faixa, o fim de cada série fica marcado no desenho */
+    series.map((se, i) => ({i, se, iv: ultVal(se)})).filter(o2 => o2.iv >= 0)
+      .map(o2 => ({...o2, y: Y(o2.se.vals[o2.iv])})).sort((a,b) => a.y - b.y).forEach((o2, k) => {
+      const se = series[o2.i];
+      rotPontos += valH(X(ult) - 8, Math.min(o2.y, topo+14) + k*15,
+                        se.fmt(se.vals[o2.iv]), {anc: "end", cor: se.cor, px: VAL_MIN});
+    });
+  }
   rots.forEach((r, i) => {
     s += `<text class="eixo" x="${X(i)}" y="${h-base+17}" text-anchor="middle">${esc(r)}</text>`;
   });
@@ -4276,7 +4525,16 @@ function gLinhas(rots, series, o){
        + ` fill="transparent" pointer-events="all" data-rot="${esc(r)}" data-linha="${esc(String(i))}" data-dados="${esc(dados)}"></rect>`
        + `<line class="guia" pointer-events="none" x1="${X(i)}" x2="${X(i)}" y1="${topo-6}" y2="${topo+alt}" stroke="var(--line-strong)" stroke-width="1" opacity="0" data-guia="${i}"></line>`;
   });
-  return svg(w, h, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome: se.nome, cor: se.cor}))));
+  let hh = h;
+  if(usaFaixa){
+    const fx = faixaVals({X, y0: h + 14, n, larguraCol: passo,
+      series: series.map(se => ({cor: se.cor,
+        txts: se.vals.map(v => vale(v) ? (se.fmt ? se.fmt(v) : v) : null)}))});
+    s += fx.svg;
+    hh = h + 14 + fx.altura;
+  }
+  s += rotPontos;
+  return svg(w, hh, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome: se.nome, cor: se.cor}))));
 }
 
 /* liga o pop-up de leitura num contêiner que tenha faixas */
@@ -4353,7 +4611,7 @@ function gRosca(fatias, o){
     ang = fim;
   });
   s += `<text x="${cx}" y="${cy-4}" text-anchor="middle" style="font-size:9px; letter-spacing:.1em; fill:var(--ink-3)">TOTAL</text>`
-     + `<text x="${cx}" y="${cy+13}" text-anchor="middle" style="font-size:14px; font-weight:700; fill:var(--ink)">${esc(o.centro || "")}</text>`;
+     + valH(cx, cy+13, o.centro || "", {px: 15});
   return `<svg class="graf" viewBox="0 0 200 200" style="max-width:230px; margin:0 auto">${s}</svg>`;
 }
 
@@ -4943,7 +5201,7 @@ function pgVisao(){
   const obras = new Set(comReceita.map(r => obraBase(nomeObra(r[OB])))).size;
 
   avisaMeta("vs-aviso");
-  el("vs-sub").textContent = `${nf(comReceita.length)} lançamentos com receita · ${obras} obras`;
+  el("vs-sub").textContent = `${nfp(comReceita.length, "lançamento", "lançamentos")} com receita · ${obras} obras`;
   el("vs-kpis").innerHTML =
       kpi("Receita total", rs(rt), orc ? `orçado ${rs(orc)} nos mesmos meses · ${rt>=orc?"+":""}${nf((rt/orc-1)*100,0)}%` : "sem orçamento no recorte")
     + kpi("Produção (SEq)", sq(seq), `capacidade ${sq(cap)} · ${pct(cap ? seq/cap : 0)} de aproveitamento`)
@@ -4986,6 +5244,62 @@ function pgVisao(){
 }
 
 /* ---------- produção diária ---------- */
+/* ---------- navegação conjunta dos quatro gráficos do dia ----------
+   Com 291 datas cada desenho passa de 12.000 px e mostra onze dias por vez;
+   para comparar o mesmo dia nos quatro era preciso arrastar quatro barras até
+   a mesma posição. O controle abaixo move os quatro juntos: ir ao início, ao
+   fim, andar uma semana ou saltar para uma data. Ele só desloca a vista —
+   nenhum dado, filtro ou escala muda. */
+const PD_IDS = ["pd-seq", "pd-prod", "pd-rs", "pd-tudo"];
+function navDiaria(dias, passo){
+  const cx = el("pd-nav");
+  if(!cx) return;
+  if(dias.length < 2){ cx.hidden = true; cx.innerHTML = ""; return; }
+  cx.hidden = false;
+  const caixas = () => PD_IDS.map(id => el(id)).filter(Boolean);
+  const rola = px => caixas().forEach(c => { c.scrollLeft = px; });
+  const sincroniza = origem => {
+    const px = origem.scrollLeft;
+    caixas().forEach(c => { if(c !== origem && Math.abs(c.scrollLeft - px) > 1) c.scrollLeft = px; });
+  };
+  if(!cx.dataset.montado){
+    cx.dataset.montado = "1";
+    cx.innerHTML = `
+      <span class="pd-nav-t">Período visível</span>
+      <button class="btn mini" type="button" data-pd="inicio">Início</button>
+      <button class="btn mini" type="button" data-pd="-">&lsaquo; semana</button>
+      <button class="btn mini" type="button" data-pd="+">semana &rsaquo;</button>
+      <button class="btn mini" type="button" data-pd="fim">Fim</button>
+      <label>Ir para <input type="date" class="sel mini" id="pd-data"></label>`;
+    cx.addEventListener("click", ev => {
+      const b = ev.target.closest("[data-pd]");
+      if(!b) return;
+      const c = caixas()[0];
+      if(!c) return;
+      const p = +cx.dataset.passo || 46;
+      if(b.dataset.pd === "inicio") rola(0);
+      else if(b.dataset.pd === "fim") rola(c.scrollWidth);
+      else rola(c.scrollLeft + (b.dataset.pd === "+" ? 1 : -1) * p * 7);
+    });
+    cx.addEventListener("change", ev => {
+      if(ev.target.id !== "pd-data") return;
+      const lista = (cx.dataset.dias || "").split(",");
+      const alvo = ev.target.value;
+      if(!alvo || !lista.length) return;
+      let i = lista.findIndex(d => d >= alvo);
+      if(i < 0) i = lista.length - 1;
+      const c = caixas()[0];
+      rola(Math.max(i * (+cx.dataset.passo || 46) - (c ? c.clientWidth/2 : 0), 0));
+    });
+    caixas().forEach(c => c.addEventListener("scroll", () => sincroniza(c), {passive: true}));
+  }
+  cx.dataset.passo = String(passo);
+  cx.dataset.dias = dias.map(d => d.k).join(",");
+  const ini = dias[0].k, fim = dias[dias.length-1].k;
+  const inp = el("pd-data");
+  if(inp){ inp.min = ini; inp.max = fim; if(!inp.value || inp.value < ini || inp.value > fim) inp.value = ini; }
+}
+
 function pgDiaria(){
   /* o pacote passou a trazer também o dia que só tem custo teórico, sem receita
      e sem capacidade. Esta tela é de produção: ela segue contando os mesmos dias
@@ -4995,7 +5309,7 @@ function pgDiaria(){
                .sort((a,b) => a.k.localeCompare(b.k));
 
   el("pd-sub").textContent =
-    `${nf(dias.length)} dias no recorte. Use o filtro de data para escolher a semana ou o mês.`;
+    `${nfp(dias.length, "dia", "dias")} no recorte. Use o filtro de data para escolher a semana ou o mês.`;
   el("pd-per").textContent = dias.length
     ? `Relatório de ${brData(dias[0].k)} até ${brData(dias[dias.length-1].k)}`
     : "Sem lançamentos no recorte.";
@@ -5016,6 +5330,7 @@ function pgDiaria(){
   desenha("pd-rs",   "pd",   rsC, "var(--s3)");
   desenha("pd-tudo", "rt",   rsC, "var(--s2)");
   avisoSel("pd-tudo", "diaria", brData, pgDiaria);
+  navDiaria(dias, bw + (dias.length > 12 ? 8 : 12));
 
   const rows = comSel("diaria", LINF, r => r[D]);
 
@@ -5060,7 +5375,7 @@ function pgCapacidade(){
   const maqs = new Set(rows.map(r => nomeMaq(r[MQ]))).size;
   el("cp-kpis").innerHTML =
       kpi("Capacidade instalada", fmtK(tc), `${maqs} equipamentos no recorte`)
-    + kpi("Realizado", fmtK(tr), `${nf(dias)} dias com produção`)
+    + kpi("Realizado", fmtK(tr), `${nfp(dias, "dia", "dias")} com produção`)
     + kpi("Aproveitamento", pct1(tc ? tr/tc : 0), "realizado sobre capacidade");
 
   const monta = (chave, real, alvo, o) => {
@@ -5146,18 +5461,31 @@ function pgEnsaios(){
   const rt = soma(rows, vRS), seq = soma(rows, vSeq), prod = soma(rows, vProdSeq);
 
   el("en-kpis").innerHTML =
-      kpi("Receitas totais", rs(rt), `${nf(rows.filter(r => r[RT]).length)} lançamentos`)
+      kpi("Receitas totais", rs(rt), `${nfp(rows.filter(r => r[RT]).length, "lançamento", "lançamentos")}`)
     + kpi("Produção (SEq)", sq(seq), `${nf(soma(rows, r => r[PU]))} ensaios unitários`)
     + kpi("Preço médio", rs(seq ? prod/seq : 0) + " / SEq", "o que gerou cada sequência, dividido por elas");
 
   const mes = agrupa(LINF, r => r[D].slice(0,7), {prod:vProdSeq, seq:vSeq}).sort((a,b) => a.k.localeCompare(b.k));
   const umAno = new Set(mes.map(x => x.k.slice(0,4))).size === 1;
   const rotM = k => MES3[+k.slice(5,7)-1] + (umAno ? "" : "/" + k.slice(2,4));
-  el("en-preco").innerHTML = gLinha(mes.filter(m => m.seq > 0).map(m => ({
-    rot: rotM(m.k), val: m.prod/m.seq, txt: rs(m.prod/m.seq)
-  })), {h:220, legenda:[{nome:"Preço médio por sequência (R$/SEq)", cor:"var(--s1)"}]});
+  /* ---- os dois gráficos nos MESMOS meses ----
+     Preço médio pulava os meses sem sequência e terminava em julho enquanto
+     Produção ia até setembro: lado a lado, pareciam períodos iguais. Agora os
+     dois usam a mesma lista de meses, a mesma largura por mês e a mesma
+     ordem; mês sem preço fica com lacuna, não com zero. */
+  const mesesEns = mes.map(m => m.k);
+  /* a largura por mês é a mesma nos dois gráficos; ela não encolhe para
+     caber na tela, senão os valores voltariam a se encostar — quando o
+     período é longo, os dois rolam juntos, na mesma posição */
+  const bwEns = 42;
+  el("en-preco").innerHTML = gLinhas(
+    mesesEns.map(rotM),
+    [{nome: "Preço médio por sequência (R$/SEq)", cor: "var(--s1)",
+      vals: mes.map(m => m.seq > 0 ? m.prod/m.seq : null),
+      fmt: v => rs(v)}],
+    {h: 220, lado: (bwEns + 9) / 2 + 8, largCol: bwEns + 9});
   el("en-seq").innerHTML = gBarras(mes.map(m => ({rot: rotM(m.k), val:m.seq, txt:sq(m.seq), cor:"var(--s1)", chave:m.k})),
-    {bw:42, gap:9, h:220, base:30, selecao: selDe("ensaios"),
+    {bw:bwEns, gap:9, h:220, base:30, selecao: selDe("ensaios"),
      legenda: [{nome:"Produção em sequências (SEq)", cor:"var(--s1)"}]});
   ligaSel("en-seq", "ensaios", pgEnsaios);
   avisoSel("en-seq", "ensaios", k => k.length > 4
@@ -5316,7 +5644,7 @@ function pgAnual(){
     MES.map((_, i) => ({rot: MES3[i], chave: MES3[i], vals: porAno.map(a => a.meses[i]),
                         txts: porAno.map(a => fmt(a.meses[i])), delta: null})),
     porAno.map((a,i) => ({nome:a.ano, cor:COR[i%COR.length]})),
-    {bw:20, h:300, selecao: selDe("anual"), semLegenda: true})
+    {bw:20, h:300, cabe: true, selecao: selDe("anual"), semLegenda: true})
     + legenda(porAno.map((a,i) => ({nome:a.ano, txt:fmt(tot[i]), cor:COR[i%COR.length]})));
   ligaSel("an-mes", "anual", pgAnual);
   avisoSel("an-mes", "anual", r => "mês de " + r, pgAnual);
@@ -5454,10 +5782,10 @@ function pgMargem(){
       cob.innerHTML = rows.length
         ? `<b>Cobertura do cálculo:</b> a margem é calculada a partir de `
           + `${brData(MT_DE)}. Neste recorte, ${rs(rec)} de receita entram no cálculo e `
-          + `<b>${rs(recFora)} ficam fora da cobertura</b> (${nf(fora.length)} lançamentos anteriores `
+          + `<b>${rs(recFora)} ficam fora da cobertura</b> (${nfp(fora.length, "lançamento", "lançamentos")} anteriores `
           + `a essa data, sem custo por dia de obra na planilha). Cobertura: `
           + `<b>${pct1(recTudo ? rec/recTudo : 0)}</b> da receita do recorte.`
-        : `<b>Fora da cobertura do cálculo.</b> O recorte tem ${nf(fora.length)} lançamentos e `
+        : `<b>Fora da cobertura do cálculo.</b> O recorte tem ${nfp(fora.length, "lançamento", "lançamentos")} e `
           + `${rs(recFora)} de receita, mas todos são anteriores a ${brData(MT_DE)} — antes dessa `
           + `data a planilha não traz o custo por dia de obra, então <b>a margem não é calculável</b>, `
           + `o que é diferente de margem zero. Escolha um período a partir de ${brData(MT_DE)}.`;
@@ -5685,6 +6013,7 @@ function vaiPara(id){
   else barra.hidden = true;
   const f = PAGINAS[id];
   if(f) f();
+  arrumaRotulos(el("pg-" + id));
   marcarExpansiveis();
   dobraExplicacoes();
   window.scrollTo(0, 0);
@@ -6166,7 +6495,7 @@ function margemPorObra(){
   return m;
 }
 
-window.GRAF = {margemPorObra, tabelaPag, rsF, svg, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
+window.GRAF = {margemPorObra, arrumaRotulos, tabelaPag, rsF, svg, nfp, pl, semanaCurta, semanaLonga, limitesSemana, ddmm, medeTxt, valH, valV, faixaVals, VAL_PX, VAL_MIN, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
                COR, MES, MES3, ANOS, alfa, brData, dt, iso};
@@ -6384,6 +6713,8 @@ PAGINAS.minhagrat = () => { filtro(); pinta(); };
    As regras de cálculo aqui são as mesmas dos scripts que montam o painel hoje.
    ============================================================ */
 (() => {
+
+const {nfp, pl} = window.GRAF;
 const {el, nf, rsC, PAGINAS} = window.PAINEL;
 const q  = n => String(n).padStart(2, "0");
 const nu = v => typeof v === "number" ? v : (v === null || v === undefined || v === "" ? 0 : (Number(v) || 0));
@@ -6728,9 +7059,9 @@ function recalcular(){
     const ult = prod.linhas.reduce((a, r) => r[0] > a ? r[0] : a, "");
     const gr = dados.reduce((a, x) => a + x.tt, 0);
     const partes = [
-      `Produção: ${nf(prod.linhas.length)} linhas · receita ${rsC(rt)} · até ${ult.split("-").reverse().join("/")}`,
-      `Gratificação: ${nf(dados.length)} linhas · ${rsC(gr)}` + (dd ? ` · ${dd.periodos.size} períodos` : " (sem alteração)"),
-      `Orçamento: ${nf(prod.orc.length)} linhas de meta`,
+      `Produção: ${nfp(prod.linhas.length, "linha", "linhas")} · receita ${rsC(rt)} · até ${ult.split("-").reverse().join("/")}`,
+      `Gratificação: ${nfp(dados.length, "linha", "linhas")} · ${rsC(gr)}` + (dd ? ` · ${dd.periodos.size} períodos` : " (sem alteração)"),
+      `Orçamento: ${nfp(prod.orc.length, "linha", "linhas")} de meta`,
     ];
     msg.className = "dd-msg ok";
     NOVO.resumo = {arquivos: Object.keys(CARGA), producao: prod.linhas.length,
@@ -6764,7 +7095,7 @@ async function recebe(id, arquivo){
   try{
     const wb = XLSX.read(await arquivo.arrayBuffer(), {cellDates:true});
     const linhas = a.ler(wb);
-    let info = `${nf(linhas.length)} linhas lidas`;
+    let info = `${nfp(linhas.length, "linha", "linhas")} lidas`;
     if(id === "cons" || id === "grat"){
       const campo = id === "cons" ? "Data" : "Data";
       const ds = linhas.map(r => iso(r[campo])).filter(Boolean).sort();
@@ -7089,6 +7420,8 @@ PAGINAS.usuarios = pgUsuarios;
    números, e é assim que a conferência é feita.
    ============================================================ */
 (() => {
+
+const {nfp, pl} = window.GRAF;
 const {el, nf, rsC} = window.PAINEL;
 
 /* ---------- mapa das colunas ----------
@@ -7366,7 +7699,7 @@ function pinta(tipo){
     return;
   }
   alvo.innerHTML = `<span class="arq-ok">✓ ${c.arquivo}</span>`
-    + `<span class="arq-info">${nf(c.linhas.length)} linhas · grava como <b>${c.fonte}</b></span>`;
+    + `<span class="arq-info">${nfp(c.linhas.length, "linha", "linhas")} · grava como <b>${c.fonte}</b></span>`;
 }
 
 const recalcula = () => { if(window.DADOS_RECALC) window.DADOS_RECALC(); };
@@ -7398,7 +7731,7 @@ window.DADOS_EXTRA = {
       const t = porAno(c.linhas);
       const ano = Object.keys(t).sort().pop();
       const d = t[ano] || {};
-      return `Medições · ${NOME[tipo]}: ${nf(c.linhas.length)} linhas como <b>${c.fonte}</b>`
+      return `Medições · ${NOME[tipo]}: ${nfp(c.linhas.length, "linha", "linhas")} como <b>${c.fonte}</b>`
         + ` · ${ano}: medido ${rsC(d.medido || 0)} · faturado ${rsC(d.faturado || 0)}`
         + ` · recebido ${rsC(d.recebido || 0)}`;
     });
@@ -7414,7 +7747,7 @@ window.DADOS_EXTRA = {
         p_resumo: {arquivo: c.arquivo, linhas: c.linhas.length, anos: porAno(c.linhas)}
       });
       if(error) throw new Error(traduz(error.message));
-      feito.push(`${c.fonte} (${nf(data.depois)} linhas)`);
+      feito.push(`${c.fonte} (${nfp(data.depois, "linha", "linhas")})`);
       delete CARGA[tipo];
       pinta(tipo);
     }
@@ -7716,6 +8049,8 @@ else monta();
    window.DADOS_EXTRA preservando quem já estava lá.
    ============================================================ */
 (() => {
+
+const {nfp, pl} = window.GRAF;
 const {el, nf, rsC} = window.PAINEL;
 
 const q  = n => String(n).padStart(2, "0");
@@ -7886,8 +8221,8 @@ function pinta(){
   }else{
     const p = CARGA.pacote;
     alvo.innerHTML = `<span class="arq-ok">&#10003; ${CARGA.arquivo}</span>`
-      + `<span class="arq-msg">${nf(p.linhas.length)} consultas · ${nf(p.cli.length)} clientes`
-      + ` · ${nf(p.metas.length)} semanas de meta</span>`
+      + `<span class="arq-msg">${nfp(p.linhas.length, "consulta", "consultas")} · ${nfp(p.cli.length, "cliente", "clientes")}`
+      + ` · ${nfp(p.metas.length, "semana", "semanas")} de meta</span>`
       + `<button class="btn limpar" type="button" data-comlimpa>remover este envio</button>`;
   }
   const b = alvo.querySelector("[data-comlimpa]");
@@ -7934,7 +8269,7 @@ window.DADOS_EXTRA = {
     const total = fec.reduce((a,l) => a + (l[17] || 0), 0);
     const ate = p.linhas.reduce((a,l) => l[0] > a ? l[0] : a, "");
     return [...antes,
-      `Comercial: ${nf(p.linhas.length)} consultas · ${nf(fec.length)} contratos fechados`
+      `Comercial: ${nfp(p.linhas.length, "consulta", "consultas")} · ${nfp(fec.length, "contrato", "contratos")} fechados`
       + ` · ${rsC(total)} · até ${ate.split("-").reverse().join("/")}`];
   },
   async salvar(){
@@ -7949,7 +8284,7 @@ window.DADOS_EXTRA = {
       if(error) throw new Error("comercial: " + error.message);
       partes.push(data && data.situacao === "sem_alteracao"
         ? "Comercial: o que você enviou é igual ao que já está no servidor."
-        : `Comercial gravado (${nf(p.linhas.length)} consultas).`);
+        : `Comercial gravado (${nfp(p.linhas.length, "consulta", "consultas")}).`);
     }
     return partes.join("<br>");
   },
@@ -7997,8 +8332,11 @@ if(document.querySelector(".pagina.ativa") && document.querySelector(".pagina.at
 (() => {
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
+const {arrumaRotulos} = G;
 const {svg, kpi, tabela, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
        segmentado, ligaDica, quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC,
+       medeTxt, valH, valV, faixaVals, VAL_PX, VAL_MIN, nfp, pl,
+       semanaCurta, semanaLonga, limitesSemana, ddmm,
        COR, MES, MES3, alfa, brData, iso} = G;
 const criarBarra = window.BARRA_FABRICA;
 const {selDe, ligaSel, avisoSel, comSel} = window.SELECAO_API;
@@ -8060,13 +8398,14 @@ function gPilha(itens, series, o){
   /* escala imposta de fora: é o que faz dois períodos ficarem comparáveis */
   const max = o.max || Math.max(...itens.map(i => i.vals.reduce((a,b) => a+b, 0)), 0) || 1;
   const alt = h - topo - base;
-  let s = "", subAnt = null;
+  let s = "", subAnt = null, rotTot = "";
   itens.forEach((it, i) => {
     const x = gap + i*(bw+gap);
     const tot = it.vals.reduce((a,b) => a+b, 0);
     const sel = o.selecao && o.selecao.size;
     const apaga = sel && !o.selecao.has(it.chave) ? ' opacity=".28"' : "";
-    s += `<g${it.chave ? ` class="clicavel" data-sel="${esc(String(it.chave))}"` : ""}${apaga}>`;
+    s += `<g${it.chave ? ` class="clicavel" data-sel="${esc(String(it.chave))}"` : ""}${apaga}>`
+       + (it.periodo ? `<title>${esc(it.periodo)}</title>` : "");
     let acc = 0;
     it.vals.forEach((v, j) => {
       if(!v) return;
@@ -8080,7 +8419,9 @@ function gPilha(itens, series, o){
       if(a <= 0) return;
       s += `<g><title>${esc(it.rot)} · ${esc(series[j].nome)}: ${esc(it.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" fill="${series[j].cor}"></rect>`
-         + ((!o.semRotulo && a >= 14) ? `<text x="${x+bw/2}" y="${y+a/2+3.5}" text-anchor="middle" style="font-size:9.5px; font-weight:600; fill:#fff">${esc(it.txts[j])}</text>` : "")
+         + ((!o.semRotulo && a >= 15 && medeTxt(it.txts[j], VAL_MIN) <= bw - 2)
+              ? valH(x+bw/2, y+a/2+4, it.txts[j], {px: VAL_MIN, cor: "#fff"})
+              : "")
          + `</g>`;
     });
     const cortada = tot > max * 1.0001;
@@ -8089,9 +8430,21 @@ function gPilha(itens, series, o){
       s += `<path d="M${x} ${topo+5} l${bw/4} -5 l${bw/4} 5 l${bw/4} -5 l${bw/4} 5"`
          + ` fill="none" stroke="var(--surface)" stroke-width="3"></path>`;
     }
-    if(tot) s += `<text class="vlr" x="${x+bw/2}" y="${Math.max(topo + alt - (tot/max*alt), topo) - 6}"`
-      + ` text-anchor="middle" style="font-size:10.5px; font-weight:700">${esc(it.txtTot)}</text>`;
-    s += `<text class="eixo" x="${x+bw/2}" y="${h-base+17}" text-anchor="middle">${esc(it.rot)}</text></g>`;
+    /* total acima da coluna; quando o texto é mais largo que a coluna, vai em
+       pé, que foi o caso dos totais que se encostavam em Relevância de clientes */
+    if(tot){
+      const yT = Math.max(topo + alt - (tot/max*alt), topo) - 6;
+      const lt = medeTxt(it.txtTot);
+      if(lt <= bw + gap - 2) rotTot += valH(x+bw/2, yT, it.txtTot);
+      else if(medeTxt(it.txtTot, VAL_MIN) <= bw + gap - 2) rotTot += valH(x+bw/2, yT, it.txtTot, {px: VAL_MIN});
+      else rotTot += valV(x+bw/2+4, yT - 2, it.txtTot, {anc: "start", px: VAL_MIN});
+    }
+    /* número da semana e, embaixo, o intervalo real de segunda a domingo */
+    s += `<text class="eixo" x="${x+bw/2}" y="${h-base+17}" text-anchor="middle">${esc(it.rot)}</text>`
+       + (it.rot2 && bw >= 24
+            ? `<text class="eixo2" x="${x+bw/2}" y="${h-base+30}" text-anchor="middle" style="font-size:9.5px">${esc(it.rot2)}</text>`
+            : "")
+       + `</g>`;
     if(it.sub && it.sub !== subAnt){
       s += `<text class="eixo2" x="${x}" y="${h-base+33}" text-anchor="start">${esc(it.sub)}</text>`;
       subAnt = it.sub;
@@ -8109,6 +8462,7 @@ function gPilha(itens, series, o){
        + ` data-rot="${esc(it.rot + (it.sub ? " · " + it.sub : ""))}" data-linha="${i}"`
        + ` data-dados="${esc(linhas.join("§"))}"></rect>`;
   });
+  s += rotTot;
   return svg(w, h, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome:se.nome, cor:se.cor}))));
 }
 
@@ -8118,6 +8472,7 @@ function gPilha(itens, series, o){
    leitura e o clique são ligados aqui, para nenhum gráfico ficar sem. */
 function põe(id, desenho, series, pg, redesenha){
   el(id).innerHTML = desenho;
+  arrumaRotulos(el(id));
   const lg = el(id + "-leg");
   if(lg) lg.innerHTML = (series && series.length) ? legenda(series) : "";
   ligaDica(el(id));
@@ -8189,7 +8544,9 @@ function pilhaSemana(rows, cfg, fmt){
     const rs2 = rotSem(o.k), mes = MES3[rs2.m];
     const sub = mes !== mesAnt ? (mesAnt = mes, mes) : "";
     const tot = o.v.reduce((a,b) => a+b, 0);
-    return {rot: String(rs2.n), sub, chave: o.k, vals: o.v,
+    const lim = limitesSemana(o.k);
+    return {rot: String(rs2.n), rot2: ddmm(lim.de) + "–" + ddmm(lim.ate),
+            sub, chave: o.k, vals: o.v, periodo: semanaLonga(o.k),
             txts: o.v.map(v => v ? fmt(v) : ""), txtTot: fmt(tot)};
   });
 }
@@ -8425,14 +8782,14 @@ function pgComConsultas(){
      consultas sem proposta enviada têm valor estimado zero. Ficou um cartão só. */
   el("xc-kpis").innerHTML =
       kpi("Consultas recebidas", nf(n),
-          `${nf(rows.filter(r => r[DPR]).length)} viraram proposta · ${nf(new Set(rows.map(cli)).size)} clientes`)
+          `${nf(rows.filter(r => r[DPR]).length)} viraram proposta · ${nfp(new Set(rows.map(cli)).size, "cliente", "clientes")}`)
     + kpi("Valor estimado", rs(soma(rows, vest)), "pela data de chegada da consulta")
     + kpi("Ticket médio", n ? rs(vProp/n) : "—", "valor estimado ÷ consultas recebidas");
 
   põe("xc-sem", gPilha(
     pilhaSemana(todas, {data: r => r[DCH], f: () => 1, ...PORCHANCE}, v => nf(v)),
     SER_CH, {selecao: selDe(pg), semLegenda: true}), SER_CH, pg, pgComConsultas);
-  avisoSel("xc-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComConsultas);
+  avisoSel("xc-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]} (${semanaLonga(k)})`; }, pgComConsultas);
 
   const {g, rot} = porMes(todas, r => r[DCH],
     {vest, vprop: r => r[DPR] ? vest(r) : 0, prop: r => r[DPR] ? 1 : 0});
@@ -8450,7 +8807,7 @@ function pgComEquiv(){
   const pg = "com-equivalentes", rows = recorte(pg, DCH);
   const eq = soma(rows, r => N(r[CEQ])), req = soma(rows, r => N(r[REQ]));
   el("xe-kpis").innerHTML =
-      kpi("Consultas recebidas", nf(rows.length), `valem ${nf(eq, 1)} consultas equivalentes`)
+      kpi("Consultas recebidas", nf(rows.length), `valem ${nfp(eq, "consulta", "consultas", 1)} equivalentes`)
     + kpi("Valor estimado cheio", rs(soma(rows, vest)), "soma sem ponderar pela chance")
     + kpi("Valor equivalente", rs(req), "o mesmo valor, já ponderado pela chance")
     + kpi("Peso médio da chance", nf(rows.length ? eq/rows.length : 0, 2),
@@ -8468,7 +8825,7 @@ function pgComEquiv(){
   comparador("xe-qtd", {
     titulo: "Comparar períodos — consultas equivalentes por semana",
     data: r => r[DCH], f: r => N(r[CEQ]), fmt: v => nf(v, 1),
-    total: ls => `${nf(soma(ls, r => N(r[CEQ])), 1)} consultas equivalentes`});
+    total: ls => `${nfp(soma(ls, r => N(r[CEQ])), "consulta", "consultas", 1)} equivalentes`});
   comparador("xe-rs", {
     titulo: "Comparar períodos — valor equivalente por semana",
     data: r => r[DCH], f: r => N(r[REQ]), fmt: v => rsC(v), opc: {semRotulo: true},
@@ -8486,7 +8843,7 @@ function pgComPropostas(){
   const vf = soma(rows.filter(ehFechado), vest);
   const vp = soma(rows.filter(r => sta(r) === ST_PERDIDA), vest);
   el("xp-kpis").innerHTML =
-      kpi("Propostas enviadas", nf(rows.length), `${nf(new Set(rows.map(cli)).size)} clientes`)
+      kpi("Propostas enviadas", nf(rows.length), `${nfp(new Set(rows.map(cli)).size, "cliente", "clientes")}`)
     + kpi("Valor estimado", rs(vt), "pela data de envio da proposta")
     + kpi("Fechadas", pct1(vt ? vf/vt : 0), rs(vf) + " do valor proposto")
     + kpi("Perdidas", pct1(vt ? vp/vt : 0), rs(vp) + " do valor proposto");
@@ -8494,12 +8851,12 @@ function pgComPropostas(){
   põe("xp-sem", gPilha(
     pilhaSemana(todas, {data: r => r[DPR], f: () => 1, ...PORCHANCE}, v => nf(v)),
     SER_CH, {selecao: selDe(pg), semLegenda: true}), SER_CH, pg, pgComPropostas);
-  avisoSel("xp-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComPropostas);
+  avisoSel("xp-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]} (${semanaLonga(k)})`; }, pgComPropostas);
 
   comparador("xp-sem", {
     titulo: "Comparar períodos — propostas por semana",
     data: r => r[DPR], f: () => 1, fmt: v => nf(v),
-    total: ls => `${nf(ls.length)} propostas`});
+    total: ls => `${nfp(ls.length, "proposta", "propostas")}`});
 
   /* CONVERSÃO POR SAFRA, não por mês de caixa.
      A linha de janeiro é: das propostas ENVIADAS em janeiro, quantas e quanto
@@ -8550,7 +8907,7 @@ function pgComResumo(){
   const pg = "com-funil", todas = recorte(pg, DCH);
   const rows = semSel(pg, todas, r => r[DCH]);
   el("xr-kpis").innerHTML =
-      kpi("Consultas recebidas", nf(rows.length), `${nf(new Set(rows.map(cli)).size)} clientes`)
+      kpi("Consultas recebidas", nf(rows.length), `${nfp(new Set(rows.map(cli)).size, "cliente", "clientes")}`)
     + kpi("Valor estimado", rs(soma(rows, vest)), "total do recorte")
     + kpi("Fechadas", nf(rows.filter(ehFechado).length), rs(soma(rows, vfec)) + " fechados")
     + kpi("Conversão", pct1(rows.length ? rows.filter(ehFechado).length/rows.length : 0), "consultas que viraram contrato");
@@ -8561,7 +8918,7 @@ function pgComResumo(){
   põe("xr-sem", gPilha(
     pilhaSemana(todas, {data: r => r[DCH], f: () => 1, idx: r => iFonte.get(via(r)), n: fontes.length}, v => nf(v)),
     serF, {selecao: selDe(pg), bw:30, semLegenda: true}), serF, pg, pgComResumo);
-  avisoSel("xr-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComResumo);
+  avisoSel("xr-sem", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]} (${semanaLonga(k)})`; }, pgComResumo);
 
   const gf = agrupa(rows, via, {}).sort((a,b) => b.n - a.n);
   const tf = gf.reduce((a,x) => a + x.n, 0);
@@ -8587,7 +8944,7 @@ function pgComClientes(){
   const pg = "com-clientes", rows = recorte(pg, DCH);
   const fec = rows.filter(ehFechado);
   el("xn-kpis").innerHTML =
-      kpi("Clientes com consulta", nf(new Set(rows.map(cli)).size), `${nf(rows.length)} consultas`)
+      kpi("Clientes com consulta", nf(new Set(rows.map(cli)).size), `${nfp(rows.length, "consulta", "consultas")}`)
     + kpi("Clientes com contrato", nf(new Set(fec.map(cli)).size), rs(soma(rows, vfec)) + " fechados")
     + kpi("Setores atendidos", nf(new Set(rows.map(setor)).size), "pela coluna Setor de Atuação");
 
@@ -8756,7 +9113,7 @@ function pgComModalidade(){
   const contratado = soma(rows, vfec);
   const naoAloc = contratado - tot;
   el("xm-kpis").innerHTML =
-      kpi("Valor contratado", rs(contratado), `${nf(rows.length)} contratos no recorte`)
+      kpi("Valor contratado", rs(contratado), `${nfp(rows.length, "contrato", "contratos")} no recorte`)
     + kpi("Alocado por modalidade", rs(tot), `${nf(sv.length)} serviços \u00b7 ${pct1(contratado ? tot/contratado : 0)} do contratado`)
     + kpi(naoAloc >= 0 ? "Não alocado por modalidade" : "Alocado acima do contrato",
           rs(Math.abs(naoAloc)),
@@ -8781,7 +9138,7 @@ function pgComFechado(){
     ? comSel(pg, todas, r => mesK(r[DFE]))
     : semSel(pg, todas, r => r[DFE]);
   el("xf-kpis").innerHTML =
-      kpi("Valor fechado", rs(soma(rows, vfec)), `${nf(rows.length)} contratos`)
+      kpi("Valor fechado", rs(soma(rows, vfec)), `${nfp(rows.length, "contrato", "contratos")}`)
     + kpi("Ticket por contrato", rows.length ? rs(soma(rows, vfec)/rows.length) : "—", "valor fechado ÷ contratos")
     + kpi("Clientes", nf(new Set(rows.map(cli)).size), "com contrato no recorte")
     + kpi("Valor estimado", rs(soma(rows, vest)), "o que foi proposto nessas obras");
@@ -8805,7 +9162,7 @@ function pgComFechado(){
         return {rot: String(s.n), rot2, val: v, txt: rsC(v), cor:"var(--s3)", chave:k};
       }), {bw:34, gap:8, h:300, base:50, selecao: selDe(pg), dica:true, rotuloDica:"Valor fechado"}),
       [{nome:"Valor fechado na semana", cor:"var(--s3)"}], pg, pgComFechado);
-    avisoSel("xf-graf", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]}`; }, pgComFechado);
+    avisoSel("xf-graf", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]} (${semanaLonga(k)})`; }, pgComFechado);
   }
   segmentado(el("xf-esc"), v => { escCF = v; selDe(pg).clear(); pgComFechado(); });
 
@@ -8853,8 +9210,8 @@ function pgComMetas(){
   const pintado = s => `<span style="color:${cor}">${s}</span>`;
   const pctDif = meta ? Math.abs(dif) / meta : 0;
   el("xg-kpis").innerHTML =
-      kpi("Valor fechado", rs(fech), `${nf(rows.length)} contratos`)
-    + kpi("Meta do período", rs(meta), `${nf(metas.length)} semanas de meta`)
+      kpi("Valor fechado", rs(fech), `${nfp(rows.length, "contrato", "contratos")}`)
+    + kpi("Meta do período", rs(meta), `${nfp(metas.length, "semana", "semanas")} de meta`)
     + kpi("Atingimento", meta ? pintado(pct1(fech/meta)) : "—",
           meta ? (bom ? "meta batida" : "falta " + rs(meta - fech)) : "sem meta no recorte")
     + kpi("Acima / abaixo da meta", pintado(rs(dif)),
@@ -8995,6 +9352,7 @@ if(aberta){
 (() => {
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
+const {nfp, pl} = window.GRAF;
 const {kpi, tabela, esc, vazio, rs, pct1} = G;
 
 /* posições no pacote */
@@ -9062,9 +9420,9 @@ function pgPreMargem(){
     const avisos = [];
     if(pac.ambiguas) avisos.push(`<b>${nf(pac.ambiguas)} ${pac.ambiguas === 1
         ? "simulação com identidade repetida" : "simulações com identidade repetida"}</b> `
-      + `(mesmo nome, local e obra): ${nf(pac.itensAmbiguos || 0)} itens não foram associados, `
+      + `(mesmo nome, local e obra): ${nfp(pac.itensAmbiguos || 0, "item", "itens")} não foram associados, `
       + `para não irem para a simulação errada. As fichas dessas simulações estão incompletas.`);
-    if(pac.soltas) avisos.push(`<b>${nf(pac.soltas)} itens sem simulação correspondente</b> `
+    if(pac.soltas) avisos.push(`<b>${nfp(pac.soltas, "item", "itens")} sem simulação correspondente</b> `
       + `no arquivo importado: eles não aparecem em nenhuma ficha.`);
     if(pac.completo){
       const semItens = L.filter((r, i) => (r[REC] || r[CUS])
@@ -9082,7 +9440,7 @@ function pgPreMargem(){
 
   el("pm-kpis").innerHTML =
       kpi("Simulações", nf(L.length),
-          `${nf(locais)} locais` + (pend ? ` · ${nf(pend)} com dado faltando` : ""))
+          `${nfp(locais, "local", "locais")}` + (pend ? ` · ${nf(pend)} com dado faltando` : ""))
     + kpi("Receita prevista", rs(rec), "soma de todas as simulações")
     + kpi("Margem de contribuição", rs(mc), temCusto
           ? `custo ${rs(cus)} · impostos ${rs(imp)}`
@@ -9415,13 +9773,13 @@ function pinta(){
     const p = CARGA.pacote;
     const rec = p.linhas.reduce((a, r) => a + r[REC], 0);
     alvo.innerHTML = `<span class="arq-ok">&#10003; ${esc(CARGA.arquivo)}</span>`
-      + `<span class="arq-msg">${nf(p.linhas.length)} simulações · ${rs(rec)} de receita prevista`
-      + (p.completo ? ` · ${nf(p.rec.length)} itens de receita e ${nf(p.cus.length)} de custo`
+      + `<span class="arq-msg">${nfp(p.linhas.length, "simulação", "simulações")} · ${rs(rec)} de receita prevista`
+      + (p.completo ? ` · ${nfp(p.rec.length, "item", "itens")} de receita e ${nf(p.cus.length)} de custo`
                     : " · exportação resumida, sem os itens do cálculo")
-      + (p.soltas ? ` · ${nf(p.soltas)} itens sem simulação correspondente` : "")
+      + (p.soltas ? ` · ${nfp(p.soltas, "item", "itens")} sem simulação correspondente` : "")
       + (p.ambiguas ? ` · \u26a0 ${nf(p.ambiguas)} ${p.ambiguas === 1
             ? "simulação com identidade repetida" : "simulações com identidade repetida"}`
-          + ` (mesma obra, nome e local): ${nf(p.itensAmbiguos || 0)} itens não foram associados,`
+          + ` (mesma obra, nome e local): ${nfp(p.itensAmbiguos || 0, "item", "itens")} não foram associados,`
           + ` para não irem para a simulação errada` : "")
       + `</span>`
       + `<button class="btn limpar" type="button" data-pmlimpa>remover este envio</button>`;
@@ -9455,9 +9813,9 @@ window.DADOS_EXTRA = {
     const rec = p.linhas.reduce((a, r) => a + r[REC], 0);
     const mc  = p.linhas.reduce((a, r) => a + r[MC], 0);
     return [...antes,
-      `Pré-margem: ${nf(p.linhas.length)} simulações · ${rs(rec)} de receita`
+      `Pré-margem: ${nfp(p.linhas.length, "simulação", "simulações")} · ${rs(rec)} de receita`
       + ` · margem média ${pct1(rec ? mc / rec : 0)}`
-      + (p.completo ? ` · ${nf(p.cus.length)} itens de custo` : " · sem os itens do cálculo")];
+      + (p.completo ? ` · ${nfp(p.cus.length, "item", "itens")} de custo` : " · sem os itens do cálculo")];
   },
   async salvar(){
     const partes = [];
@@ -9471,7 +9829,7 @@ window.DADOS_EXTRA = {
       if(error) throw new Error("pré-margem: " + error.message);
       partes.push(data && data.situacao === "sem_alteracao"
         ? "Pré-margem: o que você enviou é igual ao que já está no servidor."
-        : `Pré-margem gravada (${nf(p.linhas.length)} simulações).`);
+        : `Pré-margem gravada (${nfp(p.linhas.length, "simulação", "simulações")}).`);
     }
     return partes.join("<br>");
   },
@@ -9511,6 +9869,7 @@ if(ativa && ativa.id === "pg-premargem") pgPreMargem();
 (() => {
 const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
+const {nfp, pl} = window.GRAF;
 const {kpi, tabela, gBarras, gGrupos, gSobre, gBarrasH, gLinhas, gRosca, legenda, agrupa,
        quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC, COR, MES, MES3, alfa} = G;
 const criarBarra = window.BARRA_FABRICA;
@@ -9785,12 +10144,18 @@ const ordena = m => [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 const mesesUsados = (...mapas) => [...new Set(mapas.flatMap(m => [...m.keys()]))].sort();
 
 /* barras por semana, com clique */
-function barrasSemana(mapa, pg, cor, nome){
-  const serie = ordena(mapa);
-  return gBarras(serie.map(([k, v]) => {
+function barrasSemana(mapa, pg, cor, nome, op){
+  op = op || {};
+  /* a sequência pode vir de fora: é assim que este gráfico e o de prazos
+     mostram as MESMAS semanas, na mesma ordem e na mesma posição. Semana sem
+     recebimento entra com zero real — ela existiu e não teve entrada. */
+  const chaves = op.semanas || ordena(mapa).map(([k]) => k);
+  const bw = op.bw || 42, gap = op.gap || 10;
+  return gBarras(chaves.map(k => {
     const r = rotuloSemana(k);
-    return {rot: r.n, rot2: r.m, val: v, txt: rsC(v), cor, chave: k};
-  }), {bw: 42, gap: 10, h: 270, base: 56, selecao: selDe(pg),
+    return {rot: r.n, rot2: r.m, val: mapa.get ? (mapa.get(k) || 0) : (mapa[k] || 0),
+            txt: rsC(mapa.get ? (mapa.get(k) || 0) : (mapa[k] || 0)), cor, chave: k};
+  }), {bw, gap, h: 270, base: 56, selecao: selDe(pg),
        legenda: [{nome, cor}]});
 }
 function barrasMes(mapa, pg, cor){
@@ -10014,7 +10379,7 @@ function pgFinVisao(){
      porque cada indicador desta tela tem a sua própria data. Dizer «medições no
      recorte» sugeria que os quatro fluxos saem do mesmo conjunto. */
   el("fv-sub").textContent = `${nf(med2.length)} medi\u00e7\u00f5es revisadas \u00b7 `
-    + `${nf(contaNotas(fat2))} notas \u00b7 ${nf(rec2.length)} recebimentos no recorte`
+    + `${nfp(contaNotas(fat2), "nota", "notas")} \u00b7 ${nfp(rec2.length, "recebimento", "recebimentos")} no recorte`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fv-kpis").innerHTML =
       kpi("Faturado", rs(fat), `medido ${rs(med)} no mesmo recorte`)
@@ -10025,7 +10390,7 @@ function pgFinVisao(){
        A quitação por competência da nota está na tela Faturado x recebido. */
     + kpi("Recebido", rs(rec), fat ? `${pct1(rec / fat)} \u2014 recebimentos do per\u00edodo \u00f7 faturamento do per\u00edodo` : "—")
     + kpi("A receber", rs(emAberto),
-          `posi\u00e7\u00e3o de hoje \u00b7 ${nf(contaNotas(abertas))} notas em aberto \u00b7 ${rs(vencido)} vencido`,
+          `posi\u00e7\u00e3o de hoje \u00b7 ${nfp(contaNotas(abertas), "nota", "notas")} em aberto \u00b7 ${rs(vencido)} vencido`,
           {fraco: true})
     + kpi("A faturar", rs(neg), "posi\u00e7\u00e3o de hoje \u00b7 medi\u00e7\u00f5es em negocia\u00e7\u00e3o", {fraco: true});
 
@@ -10070,7 +10435,7 @@ function pgFinMedicoes(){
   const comRev = rows.filter(l => l.data_rev && no(l.data_rev));
   const desc = comRev.reduce((a, l) => a + ((+l.valor_medido || 0) - (+l.valor_medido_rev || 0)), 0);
 
-  el("fm-sub").textContent = `${nf(comRev.length)} medições revisadas`
+  el("fm-sub").textContent = `${nfp(comRev.length, "medição", "medições")} revisadas`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   /* quanto tempo levamos, do último dia de serviço até a revisão da medição */
   const pz = comRev.map(l => (l.dia_fim && l.data_rev && l.data_rev >= l.dia_fim)
@@ -10078,9 +10443,9 @@ function pgFinMedicoes(){
   const pzMedia = pz.length ? pz.reduce((a, v) => a + v, 0) / pz.length : 0;
 
   el("fm-kpis").innerHTML =
-      kpi("Medido", rs(tot), `${nf(comRev.length)} medições`)
+      kpi("Medido", rs(tot), `${nfp(comRev.length, "medição", "medições")}`)
     + kpi("Prazo para enviar a medição", pz.length ? nf(mediana(pz)) + " dias" : "—",
-          pz.length ? `mediana de ${nf(pz.length)} medições · média ${nf(pzMedia, 1)} dias · do último dia de serviço até a revisão`
+          pz.length ? `mediana de ${nfp(pz.length, "medição", "medições")} · média ${nfp(pzMedia, "dia", "dias", 1)} · do último dia de serviço até a revisão`
                     : "sem data de fim de serviço no recorte")
     + kpi("Ajuste na revisão", (desc >= 0 ? "−" : "+") + rs(Math.abs(desc)),
           desc >= 0 ? "desconto concedido ao cliente" : "acréscimo negociado");
@@ -10096,7 +10461,7 @@ function pgFinMedicoes(){
     ["Data", "Obra", "Cliente", "Serviço", "Tipo de medição", "Valor"],
     lista,
     l => [brData(l.data_rev), l.obra, cliDe(l), l.servico, l.tipo_medicao, G.rsF(+l.valor_medido_rev)],
-    [`Total do recorte · ${nf(lista.length)} medições`, "", "", "", "", G.rsF(somaLista)],
+    [`Total do recorte · ${nfp(lista.length, "medição", "medições")}`, "", "", "", "", G.rsF(somaLista)],
     {unidade: "medições", chaveRecorte: chaveRecorte(pg)});
 }
 
@@ -10126,16 +10491,16 @@ function pgFinFatura(){
   const qtdMelhor = melhor ? contaNotas(notas.filter(l => semana(l.data_nf) === melhor[0])) : 0;
 
   const nDocs = contaNotas(notas);
-  el("fj-sub").textContent = `${nf(nDocs)} notas emitidas \u00b7 ${nf(notas.length)} linhas de servi\u00e7o`
+  el("fj-sub").textContent = `${nfp(nDocs, "nota", "notas")} emitidas \u00b7 ${nfp(notas.length, "linha", "linhas")} de servi\u00e7o`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fj-kpis").innerHTML =
-      kpi("Faturado", rs(tot), `${nf(nDocs)} notas emitidas em ${nf(notas.length)} linhas de servi\u00e7o`)
+      kpi("Faturado", rs(tot), `${nfp(nDocs, "nota", "notas")} emitidas em ${nfp(notas.length, "linha", "linhas")} de servi\u00e7o`)
     + kpi("Prazo da medição até a nota", pz.length ? nf(mediana(pz)) + " dias" : "—",
-          pz.length ? `mediana de ${nf(pz.length)} notas · média ${nf(pzMedia, 1)} dias · do envio da medição até a emissão`
+          pz.length ? `mediana de ${nfp(pz.length, "nota", "notas")} · média ${nfp(pzMedia, "dia", "dias", 1)} · do envio da medição até a emissão`
                     : "sem data de envio no recorte")
     + kpi("Melhor semana", melhor ? rs(melhor[1]) : "—",
           melhor ? (() => { const r = rotuloSemana(melhor[0]);
-                            return `semana ${r.n} de ${r.m} · ${nf(qtdMelhor)} notas · maior faturamento do recorte`; })()
+                            return `semana ${r.n} de ${r.m} · ${nfp(qtdMelhor, "nota", "notas")} · maior faturamento do recorte`; })()
                  : "sem nota emitida no recorte");
 
   el("fj-sem").innerHTML = barrasSemana(porSemana(rows, "faturado", no), pg, "var(--s1)", "Faturado — valor aprovado na nota");
@@ -10156,7 +10521,7 @@ function pgFinFatura(){
     ["Data da nota", "Nota", "Obra", "Cliente", "Serviço", "Valor"],
     lista,
     l => [brData(l.data_nf), l.num_nf || "—", l.obra, cliDe(l), l.servico, G.rsF(+l.valor_aprovado)],
-    [`Total do recorte · ${nf(contaNotas(lista))} notas em ${nf(lista.length)} linhas`,
+    [`Total do recorte · ${nfp(contaNotas(lista), "nota", "notas")} em ${nfp(lista.length, "linha", "linhas")}`,
      "", "", "", "", G.rsF(somaLista)],
     {unidade: "linhas de serviço", chaveRecorte: chaveRecorte(pg)});
 }
@@ -10188,16 +10553,25 @@ function pgFinReceb(){
                       .map(d => dias(d.data_nf, d.data_recebimento));
   const prazoTipico = mediana(prazos);   /* null quando não há caso: o cartão já trata */
 
-  el("fr-sub").textContent = `${nf(contaNotas(pagas))} notas pagas \u00b7 ${nf(pagas.length)} recebimentos`
+  el("fr-sub").textContent = `${nfp(contaNotas(pagas), "nota", "notas")} pagas \u00b7 ${nfp(pagas.length, "recebimento", "recebimentos")}`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fr-kpis").innerHTML =
-      kpi("Recebido", rs(tot), `${nf(contaNotas(pagas))} notas pagas em ${nf(pagas.length)} recebimentos`)
+      kpi("Recebido", rs(tot), `${nfp(contaNotas(pagas), "nota", "notas")} pagas em ${nfp(pagas.length, "recebimento", "recebimentos")}`)
     + kpi("Prazo típico", prazos.length ? nf(prazoTipico) + " dias" : "—",
-          prazos.length ? `mediana de ${nf(prazos.length)} notas · média ${nf(prazos.reduce((a,v)=>a+v,0)/prazos.length, 1)} dias · da emissão da nota até o pagamento`
+          prazos.length ? `mediana de ${nfp(prazos.length, "nota", "notas")} · média ${nfp(prazos.reduce((a,v)=>a+v,0)/prazos.length, "dia", "dias", 1)} · da emissão da nota até o pagamento`
                         : "sem nota paga no recorte")
     + kpi("Multa e juros", rs(mj), "cobrados por atraso e efetivamente recebidos");
 
-  el("fr-sem").innerHTML = barrasSemana(porSemana(rows, "recebido", no), pg, "var(--s3)", "Recebido — líquido com multa e juros");
+  /* ---- as mesmas semanas nos dois gráficos ----
+     «Por semana» mostrava 19 semanas e «Prazo de pagamento» 13: a mesma
+     coluna caía em semanas diferentes nos dois desenhos. A sequência agora é
+     a união das duas populações, na mesma ordem e com a mesma largura. */
+  const mapaSem = porSemana(rows, "recebido", no);
+  const semPrazo = new Set(pagas.map(l => semana(l.data_recebimento)));
+  const semTodas = [...new Set([...ordena(mapaSem).map(([k]) => k), ...semPrazo])].sort();
+  const bwSem = 42;
+  el("fr-sem").innerHTML = barrasSemana(mapaSem, pg, "var(--s3)",
+    "Recebido — líquido com multa e juros", {semanas: semTodas, bw: bwSem});
   ligaSel("fr-sem", pg, redesenha(pg));
   avisoSel("fr-sem", pg, k => k.length > 7
     ? (() => { const r = rotuloSemana(k); return `semana ${r.n} de ${r.m}`; })()
@@ -10212,7 +10586,7 @@ function pgFinReceb(){
   ligaSel("fr-mes", pg, redesenha(pg));
 
   /* o prazo típico, semana a semana, nas três leituras */
-  const semanas = [...new Set(pagas.map(l => semana(l.data_recebimento)))].sort();
+  const semanas = semTodas;
   el("fr-prazo").innerHTML = semanas.length < 2
     ? vazio("Poucas semanas no recorte para desenhar a série de prazos.")
     : gLinhas(semanas.map(k => { const r = rotuloSemana(k); return r.n + "/" + r.m; }),
@@ -10225,7 +10599,7 @@ function pgFinReceb(){
              último pagamento. Semana sem documento quitado vira lacuna. */
           vals: semanas.map(k => mediana(prazosDe(
                   quitadosNo.filter(d => semana(d.data_recebimento) === k), cl)))
-        })), {h: 280});
+        })), {h: 280, largCol: bwSem + 10, lado: (bwSem + 10) / 2 + 8});
   if(semanas.length >= 2) G.ligaDica(el("fr-prazo"));
 
   const lista = soSelecionadas(rows, pg, "recebido", no, semana, mes)
@@ -10236,7 +10610,7 @@ function pgFinReceb(){
     lista,
     l => [brData(l.data_recebimento), l.obra, cliDe(l), l.num_nf || "—", l.tipo_medicao,
           G.rsF(+l.liquido_encargos)],
-    [`Total do recorte · ${nf(contaNotas(lista))} notas em ${nf(lista.length)} recebimentos`,
+    [`Total do recorte · ${nfp(contaNotas(lista), "nota", "notas")} em ${nfp(lista.length, "recebimento", "recebimentos")}`,
      "", "", "", "", G.rsF(somaLista)],
     {unidade: "recebimentos", chaveRecorte: chaveRecorte(pg)});
 }
@@ -10293,7 +10667,7 @@ function pgFinProg(){
   /* por documento fiscal, não por linha: a mesma nota em três serviços é uma nota */
   const qtd = k => contaNotas(venc.filter(l => (l.status || "") === k));
 
-  el("fp-sub").textContent = `${nf(contaNotas(emAberto))} notas emitidas e ainda não recebidas`
+  el("fp-sub").textContent = `${nfp(contaNotas(emAberto), "nota", "notas")} emitidas e ainda não recebidas`
     + (FP_SEL ? ` · mostrando só ${FP_ROTULO[FP_SEL]}` : "");
 
   /* os cartões são botões: clicar filtra o gráfico, a tabela e o histórico;
@@ -10301,15 +10675,15 @@ function pgFinProg(){
   const b = (id, ...a) => kpi(a[0], a[1], a[2], {sel: id, ativo: FP_SEL === id});
   el("fp-kpis").innerHTML =
       b("", "Total em aberto", rs(tot),
-          `${nf(contaNotas(emAberto))} notas em ${nf(emAberto.length)} linhas`
+          `${nfp(contaNotas(emAberto), "nota", "notas")} em ${nfp(emAberto.length, "linha", "linhas")}`
           + ` · ${rs(tot - totVenc - totSemVenc)} ainda no prazo`
           + (totSemVenc ? ` · ${rs(totSemVenc)} sem vencimento informado` : ""))
-    + b("venc", "Vencido total", rs(totVenc), `${nf(contaNotas(venc))} notas com prazo estourado`)
+    + b("venc", "Vencido total", rs(totVenc), `${nfp(contaNotas(venc), "nota", "notas")} com prazo estourado`)
     + b("normal", "Vencido em cobrança normal", rs(normal),
-          `${nf(contaNotas(venc.filter(l => !["Protestado","Processo Judicial","Devedores Duvidosos"]
-              .includes(l.status || ""))))} notas · é o que ainda se cobra direto`)
-    + b("Protestado", "🏛️ Protestado", rs(protesto), `${nf(qtd("Protestado"))} notas em cartório`)
-    + b("Processo Judicial", "⚖️ Processo judicial", rs(acao), `${nf(qtd("Processo Judicial"))} notas em ação`)
+          `${nfp(contaNotas(venc.filter(l => !["Protestado","Processo Judicial","Devedores Duvidosos"]
+              .includes(l.status || ""))), "nota", "notas")} · é o que ainda se cobra direto`)
+    + b("Protestado", "🏛️ Protestado", rs(protesto), `${nfp(qtd("Protestado"), "nota", "notas")} em cartório`)
+    + b("Processo Judicial", "⚖️ Processo judicial", rs(acao), `${nfp(qtd("Processo Judicial"), "nota", "notas")} em ação`)
     /* o «maior atraso» era global e aparecia dentro do cartão de devedores
        duvidosos: categoria com zero nota exibia 471 dias de atraso, que é de
        outra categoria. Agora o atraso é calculado DENTRO da categoria; vazia,
@@ -10318,7 +10692,7 @@ function pgFinProg(){
         const ls = venc.filter(l => (l.status || "") === "Devedores Duvidosos");
         const piorDD = ls.reduce((a, l) => Math.max(a, dias(vence(l), HOJE)), 0);
         return b("Devedores Duvidosos", "\u{1F6A9} Devedores duvidosos", rs(duvidoso),
-          ls.length ? `${nf(contaNotas(ls))} notas \u00b7 maior atraso ${nf(piorDD)} dias`
+          ls.length ? `${nfp(contaNotas(ls), "nota", "notas")} \u00b7 maior atraso ${nfp(piorDD, "dia", "dias")}`
                     : "nenhuma nota nesta categoria");
       })();
 
@@ -10379,11 +10753,11 @@ function pgFinProg(){
                 esc(l.obra), esc(cliDe(l)), esc(l.num_nf || "\u2014"), G.rsF(vAberto(l))];
       const at = dias(vence(l), HOJE);
       return [brData(vence(l)),
-              simbolo(l) + selo(at) + (at > 0 ? `${nf(at)} dias de atraso` : "no prazo"),
+              simbolo(l) + selo(at) + (at > 0 ? `${nfp(at, "dia", "dias")} de atraso` : "no prazo"),
               esc(l.obra), esc(cliDe(l)), esc(l.num_nf || "\u2014"), G.rsF(vAberto(l))];
     }),
     /* documento, linha e parcela não são contagens intercambiáveis */
-    [`Total \u00b7 ${nf(contaNotas(lista))} notas em ${nf(lista.length)} linhas`,
+    [`Total \u00b7 ${nfp(contaNotas(lista), "nota", "notas")} em ${nfp(lista.length, "linha", "linhas")}`,
      "", "", "", "", G.rsF(somaLista)]);
 
   /* ---- quanto havia de vencido no fechamento de cada semana ----
@@ -10442,9 +10816,9 @@ function pgFinAFaturar(){
   const tot = neg.reduce((a, l) => a + (+l.valor_medido_rev || 0), 0);
   const antiga = neg.reduce((a, l) => (!a || (l.data_envio && l.data_envio < a)) ? l.data_envio : a, "");
 
-  el("fa-sub").textContent = `${nf(neg.length)} medições enviadas e ainda em negociação`;
+  el("fa-sub").textContent = `${nfp(neg.length, "medição", "medições")} enviadas e ainda em negociação`;
   el("fa-kpis").innerHTML =
-      kpi("A faturar", rs(tot), `${nf(neg.length)} medições`)
+      kpi("A faturar", rs(tot), `${nfp(neg.length, "medição", "medições")}`)
     + kpi("Medição média", rs(neg.length ? tot / neg.length : 0), "por medição parada")
     + kpi("Mais antiga", antiga ? nf(dias(antiga, HOJE)) + " dias" : "—",
           antiga ? "enviada em " + brData(antiga) : "nada em negociação");
@@ -10466,10 +10840,10 @@ function pgFinAFaturar(){
     ["Envio", "Parada há", "Obra", "Cliente", "Serviço", "Tipo de medição", "Valor"],
     lista.map(l => {
       const d = dias(l.data_envio, HOJE);
-      return [brData(l.data_envio), selo(d) + `${nf(d)} dias`, esc(l.obra), esc(cliDe(l)),
+      return [brData(l.data_envio), selo(d) + `${nfp(d, "dia", "dias")}`, esc(l.obra), esc(cliDe(l)),
               esc(l.servico), esc(l.tipo_medicao), rsC(+l.valor_medido_rev)];
     }),
-    [`Total · ${nf(lista.length)} medições`, "", "", "", "", "", rsC(somaLista)]);
+    [`Total · ${nfp(lista.length, "medição", "medições")}`, "", "", "", "", "", rsC(somaLista)]);
 }
 
 /* ============================================================
@@ -10491,7 +10865,7 @@ function pgFinPanorama(){
                   .reduce((a, l) => a + (+l.valor_medido_rev || 0), 0);
 
   el("fn-sub").textContent = (anos.length ? anos.join(", ") : "Todas as datas")
-    + ` · ${nf(rows.length)} medições no recorte`;
+    + ` · ${nfp(rows.length, "medição", "medições")} no recorte`;
   el("fn-kpis").innerHTML =
       kpi("Recebimentos", rs(rec), "dinheiro que entrou")
     + kpi("A faturar", rs(neg), "em negociação, sem nota")
@@ -10618,11 +10992,11 @@ function pgFinFatRec(){
   const parcial = cobertas > 0 && semLiq > 0;
   const marca = v => semNada ? "\u2014" : (parcial ? rs(v) + " <span class=\"tag-par\">parcial</span>" : rs(v));
   const notaCob = semNada
-    ? `sem valor l\u00edquido em nenhuma das ${nf(totLinhas)} linhas \u2014 valor indispon\u00edvel`
-    : (parcial ? `${nf(cobertas)} de ${nf(totLinhas)} linhas t\u00eam valor l\u00edquido` : "");
+    ? `sem valor l\u00edquido em nenhuma das ${nfp(totLinhas, "linha", "linhas")} \u2014 valor indispon\u00edvel`
+    : (parcial ? `${nf(cobertas)} de ${nfp(totLinhas, "linha", "linhas")} t\u00eam valor l\u00edquido` : "");
   el("ft-kpis").innerHTML =
       kpi("Emitido", marca(emitido),
-          `${nf(contaNotas(notas))} notas em ${nf(notas.length)} linhas no recorte`
+          `${nfp(contaNotas(notas), "nota", "notas")} em ${nfp(notas.length, "linha", "linhas")} no recorte`
           + (notaCob ? ` \u00b7 ${notaCob}` : ""))
     + kpi("Já recebido", marca(liquidado),
           semNada ? "valor indispon\u00edvel" : (emitido ? `${pct1(liquidado / emitido)} do valor emitido` : "—"))
@@ -10658,7 +11032,7 @@ function pgFinFatRec(){
     const semVenc = docs.reduce((a, d) => a + d._semVenc, 0);
     const pagasTot = docs.reduce((a, d) => a + d._pagas, 0);
     if(semVenc) partes.push(
-      `<b>${nf(semVenc)} de ${nf(pagasTot)} parcelas pagas não têm vencimento informado</b> `
+      `<b>${nf(semVenc)} de ${nfp(pagasTot, "parcela", "parcelas")} pagas não têm vencimento informado</b> `
       + `(${pct1(pagasTot ? semVenc/pagasTot : 0)}): para elas o atraso é <b>indisponível</b>. `
       + `O painel não usa a data de emissão como vencimento.`);
     if(semData.length) partes.push(
@@ -10673,7 +11047,7 @@ function pgFinFatRec(){
       + `continuam apuradas com o documento inteiro, por isso uma nota pode aparecer com valor `
       + `parcial e mesmo assim constar como não quitada.`);
     if(semLiq) partes.push(
-      `<b>${nf(semLiq)} de ${nf(totLinhas)} linhas não têm valor líquido preenchido</b> `
+      `<b>${nf(semLiq)} de ${nfp(totLinhas, "linha", "linhas")} não têm valor líquido preenchido</b> `
       + `(${pct1(totLinhas ? semLiq/totLinhas : 0)}). Elas entram nas contagens, mas não somam valor: `
       + `os totais acima cobrem <b>${pct1(totLinhas ? (totLinhas-semLiq)/totLinhas : 0)}</b> das linhas. `
       + `Campo ausente não é o mesmo que valor zero, e o painel não substitui por outro campo.`);
@@ -10960,10 +11334,10 @@ function pgFinClientes(){
 
   const parte = n => tot ? cli.slice(0, n).reduce((a, c) => a + c.fat, 0) / tot : 0;
 
-  el("fk-sub").textContent = `${nf(cli.length)} clientes com nota emitida`
+  el("fk-sub").textContent = `${nfp(cli.length, "cliente", "clientes")} com nota emitida`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fk-kpis").innerHTML =
-      kpi("Clientes", nf(cli.length), `${nf(contaNotas(notas))} notas · ${rs(tot)} faturados`)
+      kpi("Clientes", nf(cli.length), `${nfp(contaNotas(notas), "nota", "notas")} · ${rs(tot)} faturados`)
     + kpi("Maior cliente", cli.length ? pct1(parte(1)) : "—",
           cli.length ? `${cli[0].k} · ${rs(cli[0].fat)}` : "—")
     + kpi("Os 5 maiores", cli.length ? pct1(parte(5)) : "—", "do faturamento do recorte")
@@ -10988,12 +11362,12 @@ function pgFinClientes(){
               xs.length ? nf(mediana(xs)) + " dias" : "\u2014",
               /* «nunca» só quando houve pagamento COM vencimento conhecido.
                  Sem vencimento não é pontualidade comprovada, é falta de dado. */
-              at.length ? `${nf(at.length)}× · até ${nf(Math.max(...at))} dias`
+              at.length ? `${nf(at.length)}× · até ${nfp(Math.max(...at), "dia", "dias")}`
                 : ((pagasCli.get(c.k) || 0) > (semVencCli.get(c.k) || 0)
                     ? "nunca"
-                    : `sem vencimento (${nf(semVencCli.get(c.k) || 0)} parcelas)`)];
+                    : `sem vencimento (${nfp(semVencCli.get(c.k) || 0, "parcela", "parcelas")})`)];
     }),
-    [`Total · ${nf(cli.length)} clientes`, "", nf(contaNotas(notas)), rsC(tot), "100,0%",
+    [`Total · ${nfp(cli.length, "cliente", "clientes")}`, "", nf(contaNotas(notas)), rsC(tot), "100,0%",
      rsC(cli.reduce((a,c) => a + c.rec, 0)), rsC(cli.reduce((a,c) => a + c.ab, 0)),
      rsC(cli.reduce((a,c) => a + c.vc, 0)), "", ""]);
 }
@@ -11015,10 +11389,10 @@ function pgFinDesconto(){
   const revNf = comNf.reduce((a, l) => a + (+l.valor_medido_rev || 0), 0);
   const apr   = comNf.reduce((a, l) => a + (+l.valor_aprovado || 0), 0);
 
-  el("fd-sub").textContent = `${nf(med.length)} medições revisadas`
+  el("fd-sub").textContent = `${nfp(med.length, "medição", "medições")} revisadas`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas");
   el("fd-kpis").innerHTML =
-      kpi("Medido bruto", rs(bruto), `${nf(med.length)} medições, antes da revisão`)
+      kpi("Medido bruto", rs(bruto), `${nfp(med.length, "medição", "medições")}, antes da revisão`)
     + kpi("Desconto na revisão", rs(bruto - rev),
           bruto ? `${pct1((bruto - rev) / bruto)} do medido bruto` : "—")
     + kpi("Desconto na aprovação", rs(revNf - apr),
@@ -11207,7 +11581,7 @@ function pgPanoramaGeral(){
   const obras = [...porObra.values()];
 
   const anos = [...new Set([...inst.atual().datas].map(ano))].sort();
-  el("pn-sub").textContent = `${nf(obras.length)} obras com movimento no recorte`
+  el("pn-sub").textContent = `${nfp(obras.length, "obra", "obras")} com movimento no recorte`
     + (anos.length ? ` · ${anos.join(", ")}` : " · todas as datas")
     + (PN_SEL ? ` · tabela mostrando só ${PN_ROTULO[PN_SEL]}` : "");
 
@@ -11232,7 +11606,7 @@ function pgPanoramaGeral(){
   const fc = (API && API.temDados()) ? API.fechado(noDia, obrasFiltro) : null;
   el("pn-kpis").innerHTML =
       (fc ? kpi("Fechado", rs(fc.valor), /* o primeiro da faixa principal */
-              `${nf(fc.contratos)} contratos no período`
+              `${nfp(fc.contratos, "contrato", "contratos")} no período`
               + (dimAtiva ? ` \u00b7 s\u00f3 as obras do filtro` : "")
               + (dimAtiva && fc.semObra ? ` \u00b7 ${nf(fc.semObra)} sem n\u00ba de obra ficaram de fora` : ""),
               {forte: true})
@@ -11282,7 +11656,7 @@ function pgPanoramaGeral(){
       el("pn-contrato-k").className = "grade g5";
       el("pn-contrato-k").innerHTML =
           kpi("Contratos destas obras", rs(fech),
-              `${nf(comCon.length)} obras \u00b7 contrato inteiro, de qualquer data`)
+              `${nfp(comCon.length, "obra", "obras")} \u00b7 contrato inteiro, de qualquer data`)
         + kpi("Já produzido", rs(feito), "destas obras, desde o começo delas")
         + kpi("Saldo a produzir", rs(pend),
               `${nf(nPend)} ${nPend === 1 ? "obra ainda não entregou" : "obras ainda não entregaram"} todo o contrato`)
@@ -11346,7 +11720,7 @@ function pgPanoramaGeral(){
         ["N\u00ba da obra", "Cliente", "Valor fechado", "Fechamento", "Dias parada"],
         parados.map(x => [x.ob, esc(x.cli), rsC(x.v), x.de ? brData(x.de) : "\u2014",
           x.dias === null ? "\u2014" : nf(x.dias)]),
-        [`Total \u00b7 ${nf(parados.length)} obras`, "", rsC(vPar), "", ""]) + `</div>`;
+        [`Total \u00b7 ${nfp(parados.length, "obra", "obras")}`, "", rsC(vPar), "", ""]) + `</div>`;
     }
   }
 
@@ -11407,7 +11781,7 @@ function pgPanoramaGeral(){
      faixa principal, para não ser lido como mais um estágio da esteira. */
   el("pn-alertas").innerHTML =
       kpi("Faturado de adiantamento", rs(vAdiant),
-          `${nf(adiant.length)} medições de adiantamento já faturadas no período · ${rs(adiantPago)} já recebido`,
+          `${nfp(adiant.length, "medição", "medições")} de adiantamento já faturadas no período · ${rs(adiantPago)} já recebido`,
           {sel: "adiant", ativo: PN_SEL === "adiant", fraco: true});
 
   /* liga os sete cartões uma vez só; clicar de novo no mesmo devolve tudo */
@@ -11466,7 +11840,7 @@ function pgPanoramaGeral(){
       rsC(x.prod), rsC(x.med),
       sinal(x) + (x.prod === 0 ? "sem produção" : x.med === 0 ? "não medido" : nf(x.r, 2)),
       rsC(x.fat), rsC(x.rec)]),
-    [`Total · ${nf(lista.length)} obras`, "", "",
+    [`Total · ${nfp(lista.length, "obra", "obras")}`, "", "",
      rsC(lista.reduce((a,x)=>a+x.prod,0)), rsC(lista.reduce((a,x)=>a+x.med,0)), "",
      rsC(lista.reduce((a,x)=>a+x.fat,0)), rsC(lista.reduce((a,x)=>a+x.rec,0))]);
 }
@@ -11598,7 +11972,7 @@ function pgCiclo(){
     : 0;
   const avisoSM = el("ci-semmed");
   if(avisoSM) avisoSM.innerHTML = semMed
-    ? `Esta tela mede o que j\u00e1 virou medi\u00e7\u00e3o. H\u00e1 <b>${nf(semMed)} obras com contrato `
+    ? `Esta tela mede o que j\u00e1 virou medi\u00e7\u00e3o. H\u00e1 <b>${nfp(semMed, "obra", "obras")} com contrato `
       + `fechado e nenhuma medi\u00e7\u00e3o</b> \u2014 elas n\u00e3o t\u00eam etapa para medir ainda, e est\u00e3o `
       + `listadas no painel <b>Fechado e ainda n\u00e3o come\u00e7ou</b>, no Panorama geral.`
     : "";
@@ -11607,7 +11981,7 @@ function pgCiclo(){
     const x = medianaDe(base, c);
     return kpi(c.nome, x.med === null ? "\u2014" : nf(x.med) + (x.med === 1 ? " dia" : " dias"),
       x.n ? `${nf(x.n)} ${x.n === 1 ? "caso" : "casos"} \u00b7 m\u00e9dia ${nf(x.mea,1)}`
-            + ` \u00b7 p90 ${nf(x.p90)} dias`
+            + ` \u00b7 p90 ${nfp(x.p90, "dia", "dias")}`
             + (x.fora ? ` \u00b7 ${nf(x.fora)} sem data` : "")
           : `sem caso com as duas datas${base.length ? ` \u00b7 ${nf(base.length)} ainda em aberto` : ""}`);
   };
@@ -11617,7 +11991,7 @@ function pgCiclo(){
     const x = medianaDe(obrasBase, c);
     return kpi(c.nome, x.med === null ? "\u2014" : nf(x.med) + (x.med === 1 ? " dia" : " dias"),
       x.n ? `${nf(x.n)} ${x.n === 1 ? "obra" : "obras"} \u00b7 m\u00e9dia ${nf(x.mea,1)}`
-            + ` \u00b7 p90 ${nf(x.p90)} dias`
+            + ` \u00b7 p90 ${nfp(x.p90, "dia", "dias")}`
             + (x.fora ? ` \u00b7 ${nf(x.fora)} sem data` : "")
           : "nenhuma obra com as duas datas");
   };
