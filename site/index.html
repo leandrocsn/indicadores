@@ -4043,6 +4043,7 @@ function arrumaRotulos(raiz){
       t.style.display = "";
       if(t.dataset.y) t.setAttribute("y", t.dataset.y);
       if(t.dataset.px0) t.style.fontSize = t.dataset.px0;
+      if(t.dataset.txt0) t.textContent = t.dataset.txt0;
     });
     const caixas = [];
     /* o texto em pé é girado −90° em torno do seu próprio ponto: getBBox devolve
@@ -4059,6 +4060,29 @@ function arrumaRotulos(raiz){
               w: Math.max(...xs)-Math.min(...xs), h: Math.max(...ys)-Math.min(...ys)};
     };
     const bate = (a, b) => a.x < b.x+b.w+1 && b.x < a.x+a.w+1 && a.y < b.y+b.h+1 && b.y < a.y+a.h+1;
+    /* ENCOLHE ANTES DE AFASTAR. Afastar primeiro produzia a escadinha: cada
+       número que esbarrava no vizinho subia 13 px, e em gráficos semanais
+       (coluna de 42 px, texto de 55) quase todos esbarravam — metade dos
+       rótulos acabava voando longe da sua coluna. Agora, se houver qualquer
+       choque no gráfico, ele inteiro reduz para 11 px; se ainda houver, todos
+       perdem o «R$» (o título e a linha do teto já dizem que é dinheiro).
+       O gráfico inteiro junto, nunca um número de um jeito e o vizinho de
+       outro. Só depois disso alguém sobe — e no máximo um degrau. */
+    const colide = () => {
+      const cs = txts.map(bb).sort((a, b) => a.x - b.x);
+      for(let i = 0; i < cs.length; i++)
+        for(let j = i+1; j < cs.length && cs[j].x < cs[i].x + cs[i].w + 1; j++)
+          if(bate(cs[i], cs[j])) return true;
+      return false;
+    };
+    if(colide()) txts.forEach(t => {
+      if(!t.dataset.px0) t.dataset.px0 = t.style.fontSize || "";
+      t.style.fontSize = VAL_MIN + "px";
+    });
+    if(colide()) txts.forEach(t => {
+      if(!t.dataset.txt0) t.dataset.txt0 = t.textContent;
+      t.textContent = t.dataset.txt0.replace(/^R\$\s*/, "");
+    });
     for(const t of txts){
       let c = bb(t), tentativas = 0;
       /* sai do desenho? traz para dentro */
