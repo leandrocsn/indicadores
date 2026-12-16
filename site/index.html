@@ -581,6 +581,8 @@ main, .wrap, .pagina{min-width:0}
    com o gráfico e sumia pela borda. Aqui ela fica sempre centralizada. */
 .legenda-fora .legenda{justify-content:center; margin-top:12px}
 /* comparador de períodos: dois gráficos iguais, um embaixo do outro */
+.teto{stroke:var(--line-strong); stroke-width:1; stroke-dasharray:4 4; opacity:.75}
+.teto-rot{font-size:10.5px; fill:var(--ink-3); font-variant-numeric:tabular-nums}
 .cmp-corte{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:6px 0 2px}
 /* botão de duas opções, no espírito do filtro do BI */
 .alterna{display:inline-flex; border:1px solid var(--line-strong); border-radius:9px; overflow:hidden}
@@ -8465,6 +8467,14 @@ function gPilha(itens, series, o){
        + ` data-rot="${esc(it.rot + (it.sub ? " · " + it.sub : ""))}" data-linha="${i}"`
        + ` data-dados="${esc(linhas.join("§"))}"></rect>`;
   });
+  /* teto da escala: quando a escala vem de fora (os dois períodos do
+     comparador usam a MESMA), a linha deixa isso visível — as duas ficam na
+     mesma altura e com o mesmo valor escrito, que é como se confere a olho
+     que um período não está desenhado em régua diferente do outro. */
+  if(o.rotMax){
+    s = `<line class="teto" x1="0" y1="${topo}" x2="${w}" y2="${topo}"></line>`
+      + `<text class="teto-rot" x="${gap}" y="${topo-5}">${esc(o.rotMax)}</text>` + s;
+  }
   s += rotTot;
   return svg(w, h, s) + (o.semLegenda ? "" : legenda(series.map(se => ({nome:se.nome, cor:se.cor}))));
 }
@@ -8640,7 +8650,7 @@ function comparador(id, cfg){
         cfg.total(dados[k]) + ` · ${nsem} ${nsem === 1 ? "semana" : "semanas"}`;
       põe(`${id}-cmp-${k}`,
         pilhas[k].length
-          ? gPilha(pilhas[k], SER_CH, Object.assign({semLegenda:true, max}, cfg.opc || {}))
+          ? gPilha(pilhas[k], SER_CH, Object.assign({semLegenda:true, max, rotMax: cfg.fmt(max)}, cfg.opc || {}))
           : vazio("Nenhum lançamento nestas semanas."),
         pilhas[k].length ? SER_CH : null);
     });
