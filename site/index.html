@@ -582,6 +582,14 @@ main, .wrap, .pagina{min-width:0}
 .legenda-fora .legenda{justify-content:center; margin-top:12px}
 /* comparador de períodos: dois gráficos iguais, um embaixo do outro */
 .cmp-corte{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:6px 0 2px}
+/* botão de duas opções, no espírito do filtro do BI */
+.alterna{display:inline-flex; border:1px solid var(--line-strong); border-radius:9px; overflow:hidden}
+.alterna button{
+  border:0; background:var(--surface); color:var(--ink-2); font:inherit; font-size:12px;
+  padding:5px 12px; cursor:pointer;
+}
+.alterna button + button{border-left:1px solid var(--line-strong)}
+.alterna button.on{background:var(--s1); color:#fff; font-weight:600}
 .cmp-corte .hint{margin:0; font-size:11.5px}
 .cmp-bloco{margin-top:16px; padding-top:14px; border-top:1px solid var(--line)}
 .cmp-bloco:first-of-type{margin-top:10px; padding-top:0; border-top:0}
@@ -8406,12 +8414,8 @@ function gPilha(itens, series, o){
     it.vals.forEach((v, j) => {
       if(!v) return;
       acc += v;
-      /* com escala limitada (teto), a parte que passa do topo é cortada:
-         a barra encosta no teto e ganha a marca de corte logo abaixo */
-      const yCru = topo + alt - (acc / max * alt);
-      const y = Math.max(yCru, topo);
-      const baseSeg = topo + alt - Math.max((acc - v) / max * alt, 0);
-      const a = Math.max(Math.min(baseSeg, topo + alt) - y, v > 0 ? 2 : 0);
+      const y = topo + alt - (acc / max * alt);
+      const a = Math.max(v / max * alt, 2);
       if(a <= 0) return;
       s += `<g><title>${esc(it.rot)} · ${esc(series[j].nome)}: ${esc(it.txts[j])}</title>`
          + `<rect class="barra" x="${x}" y="${y}" width="${bw}" height="${a}" fill="${series[j].cor}"></rect>`
@@ -8420,24 +8424,27 @@ function gPilha(itens, series, o){
               : "")
          + `</g>`;
     });
-    const cortada = tot > max * 1.0001;
-    if(cortada){
-      /* serrilha: diz que a coluna continua além do topo do gráfico */
-      s += `<path d="M${x} ${topo+5} l${bw/4} -5 l${bw/4} 5 l${bw/4} -5 l${bw/4} 5"`
-         + ` fill="none" stroke="var(--surface)" stroke-width="3"></path>`;
-    }
     /* total acima da coluna; quando o texto é mais largo que a coluna, vai em
        pé, que foi o caso dos totais que se encostavam em Relevância de clientes */
+    /* o total fica DEITADO acima da coluna, como sempre esteve; em 11 px
+       quando o número é comprido. Só vira em pé se nem assim couber com folga
+       — virar cedo demais deixava quase todo gráfico semanal com os totais de
+       lado, o que ficou ruim de ler. */
     if(tot){
-      const yT = Math.max(topo + alt - (tot/max*alt), topo) - 6;
-      const lt = medeTxt(it.txtTot);
-      if(lt <= bw + gap - 2) rotTot += valH(x+bw/2, yT, it.txtTot);
-      else if(medeTxt(it.txtTot, VAL_MIN) <= bw + gap - 2) rotTot += valH(x+bw/2, yT, it.txtTot, {px: VAL_MIN});
+      const yT = topo + alt - (tot/max*alt) - 6;
+      const espaco = (bw + gap) * 1.3;
+      if(medeTxt(it.txtTot) <= espaco) rotTot += valH(x+bw/2, yT, it.txtTot);
+      else if(medeTxt(it.txtTot, VAL_MIN) <= espaco) rotTot += valH(x+bw/2, yT, it.txtTot, {px: VAL_MIN});
       else rotTot += valV(x+bw/2+4, yT - 2, it.txtTot, {anc: "start", px: VAL_MIN});
     }
-    /* número da semana e, embaixo, o intervalo real de segunda a domingo */
+    /* número da semana no eixo. O intervalo de segunda a domingo só entra
+       embaixo quando COUBER na largura da coluna — medido, não chutado: com
+       42 px de coluna os textos se encavalavam e o eixo virava um borrão.
+       Quando não cabe, o intervalo continua no detalhe do gráfico e no aviso
+       da semana escolhida, que é onde a dúvida de «que semana é esta?» surge. */
+    const cabeInt = it.rot2 && medeTxt(it.rot2, 9.5, 400) <= bw + gap - 2;
     s += `<text class="eixo" x="${x+bw/2}" y="${h-base+17}" text-anchor="middle">${esc(it.rot)}</text>`
-       + (it.rot2 && bw >= 24
+       + (cabeInt
             ? `<text class="eixo2" x="${x+bw/2}" y="${h-base+30}" text-anchor="middle" style="font-size:9.5px">${esc(it.rot2)}</text>`
             : "")
        + `</g>`;
@@ -8554,8 +8561,13 @@ const PORCHANCE = {idx: r => (r[CH] || 3) - 1, n: 3};
    filtro do alto da tela continua valendo só para o resto da página, senão
    não daria para pôr 2025 e 2026 frente a frente. */
 const CMP = {};
-/* por comparador: o corte de semanas fora da curva está ligado? */
+/* por gráfico: as consultas grandes estão fora? Mesma ideia do botão do BI
+   («Todas as consultas» / «Consultas < 1,5 MI»): o filtro tira as consultas
+   acima do limite ANTES de montar as semanas, em vez de cortar a coluna no
+   desenho — assim a escala se ajusta sozinha e nenhum número fica pela metade. */
 const CMP_CORTE = {};
+const LIM_GRANDE = 1.5e6;
+const rotLimite = "Consultas < R$ 1,5 M";
 function comparador(id, cfg){
   const cx = el(id + "-cmp");
   if(!cx) return;
@@ -8592,13 +8604,16 @@ function comparador(id, cfg){
        visual mentia. Agora o teto do eixo é um só, calculado sobre os dois
        períodos juntos. */
     const dados = {};
+    const grandes = [];
     ["a","b"].forEach(k => {
       const per = st[k];
       dados[k] = L.filter(r => {
         const d = cfg.data(r);
         if(!d) return false;
         const sk = chaveSem(d);
-        return sk >= per.de && sk <= per.ate;
+        if(sk < per.de || sk > per.ate) return false;
+        if(cfg.limite && CMP_CORTE[id] && cfg.f(r) >= LIM_GRANDE){ grandes.push(r); return false; }
+        return true;
       });
     });
     const pilhas = {};
@@ -8607,26 +8622,14 @@ function comparador(id, cfg){
         ? pilhaSemana(dados[k], {data: cfg.data, f: cfg.f, ...PORCHANCE}, cfg.fmt) : [];
     });
     const totais = [...pilhas.a, ...pilhas.b].map(i => i.vals.reduce((x, y) => x + y, 0));
-    const maxReal = Math.max(...totais, 0) || 1;
-    /* fora da curva: uma única semana muito acima das outras achata o resto do
-       gráfico. Ligado o corte, o eixo para no percentil 90 das semanas dos dois
-       períodos (nunca abaixo do dobro da mediana) e as colunas que passam disso
-       aparecem cortadas, com o valor escrito por cima — nada é escondido. */
-    let max = maxReal, cortadas = 0;
-    if(CMP_CORTE[id]){
-      const ord = totais.filter(v => v > 0).slice().sort((x, y) => x - y);
-      if(ord.length > 4){
-        const p90 = ord[Math.min(ord.length - 1, Math.floor(ord.length * 0.9))];
-        const med = ord[Math.floor(ord.length / 2)];
-        max = Math.max(p90, med * 2);
-        cortadas = totais.filter(v => v > max * 1.0001).length;
-      }
-    }
+    /* a escala é a mesma nos dois períodos, calculada sobre o que ficou */
+    const max = Math.max(...totais, 0) || 1;
     const aviso = cx.querySelector("[data-cmp-aviso]");
     if(aviso) aviso.textContent = !CMP_CORTE[id] ? ""
-      : (cortadas ? `${cortadas} ${cortadas === 1 ? "semana sai" : "semanas saem"} do topo do gráfico`
-                  + ` — o valor continua escrito em cima da coluna.`
-                 : "Nenhuma semana destoa o bastante para ser cortada.");
+      : (grandes.length
+          ? `${nfp(grandes.length, "consulta", "consultas")} de R$ 1,5 M ou mais `
+            + `${pl(grandes.length, "ficou", "ficaram")} de fora.`
+          : "Nenhuma consulta chega a R$ 1,5 M no recorte.");
     ["a","b"].forEach(k => {
       const per = st[k];
       cx.querySelectorAll(`select[data-cmp="${k}"]`).forEach(sel => {
@@ -8650,13 +8653,13 @@ function comparador(id, cfg){
       <h2>${esc(cfg.titulo)}</h2>
       <p>Dois períodos frente a frente, cada um escolhido por semana inteira, na mesma escala.
          Não muda com o filtro do alto da tela.</p>
-      <div class="cmp-corte">
-        <label class="marca-op mini">
-          <input type="checkbox" data-cmp-corte${CMP_CORTE[id] ? " checked" : ""}>
-          <span>Cortar semanas fora da curva</span>
-        </label>
+      ${cfg.limite ? `<div class="cmp-corte">
+        <div class="alterna" role="group" aria-label="Filtro de consultas grandes">
+          <button type="button" data-cmp-corte="0"${CMP_CORTE[id] ? "" : " class=\"on\""}>Todas as consultas</button>
+          <button type="button" data-cmp-corte="1"${CMP_CORTE[id] ? " class=\"on\"" : ""}>${rotLimite}</button>
+        </div>
         <span class="hint" data-cmp-aviso></span>
-      </div>
+      </div>` : ""}
       ` + ["a","b"].map(k => `
       <div class="cmp-bloco">
         <div class="cmp-datas">
@@ -8676,8 +8679,12 @@ function comparador(id, cfg){
         }
         desenha();
       }));
-    const cb = cx.querySelector("[data-cmp-corte]");
-    if(cb) cb.addEventListener("change", () => { CMP_CORTE[id] = cb.checked; desenha(); });
+    cx.querySelectorAll("[data-cmp-corte]").forEach(b => b.addEventListener("click", () => {
+      CMP_CORTE[id] = b.dataset.cmpCorte === "1";
+      cx.querySelectorAll("[data-cmp-corte]").forEach(x =>
+        x.classList.toggle("on", (x.dataset.cmpCorte === "1") === CMP_CORTE[id]));
+      desenha();
+    }));
   }
   desenha();
 }
@@ -8825,6 +8832,7 @@ function pgComEquiv(){
   comparador("xe-rs", {
     titulo: "Comparar períodos — valor equivalente por semana",
     data: r => r[DCH], f: r => N(r[REQ]), fmt: v => rsC(v), opc: {semRotulo: true},
+    limite: true,
     total: ls => rs(soma(ls, r => N(r[REQ])))});
 }
 
