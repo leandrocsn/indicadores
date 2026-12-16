@@ -3886,6 +3886,25 @@ const rsC = v => {
   if(a >= 1e3) return "R$" + nf(v/1e3) + " K";
   return "R$" + nf(v);
 };
+/* RÉGUA DOS GRÁFICOS. Num gráfico os números são comparados de relance, um ao
+   lado do outro, e «925 K» seguido de «1,28 M» obriga a converter de cabeça.
+   Aqui a unidade só muda em 10 milhões, então as colunas de um mesmo gráfico
+   saem todas em milhares. Em texto corrido, cartão e tabela continua valendo
+   rsC, que troca para milhões já em 1 milhão. */
+const rsK = v => {
+  const a = Math.abs(v||0);
+  if(a >= 1e7) return "R$" + nf(v/1e6, 2) + " M";
+  if(a >= 1e3) return "R$" + nf(v/1e3) + " K";
+  return "R$" + nf(v);
+};
+/* curva ACUMULADA só escreve a ponta: ali um «R$ 3.350 K» é pior de ler que
+   «R$ 3,35 M», e não há vizinho com quem manter a mesma régua. */
+const rsM = v => {
+  const a = Math.abs(v||0);
+  if(a >= 1e6) return "R$" + nf(v/1e6, 2) + " M";
+  if(a >= 1e3) return "R$" + nf(v/1e3) + " K";
+  return "R$" + nf(v);
+};
 const sq  = v => nf(v, 0);   /* SEq sempre em número inteiro */
 const pct = v => nf(v*100, 0) + "%";
 const pct1 = v => nf(v*100, 1) + "%";
@@ -4349,14 +4368,14 @@ function gGrupos(grupos, series, o){
       /* o vizinho mais alto e próximo empurra o texto para cima */
       const perto = (alturas[j-1] !== undefined && Math.abs(alturas[j-1] - a) < 14)
                  || (alturas[j+1] !== undefined && Math.abs(alturas[j+1] - a) < 14);
-      /* coluna LARGA: valor deitado sobre a barra. Coluna ESTREITA: valor em
-         pé sobre a barra, girado inteiro, que é como o painel sempre mostrou e
-         é o que cabe quando a barra tem 20 px. A orientação é por coluna, não
-         por gráfico — é a largura disponível que decide. */
-      if(larg <= bw + dentro){
-        rotulos += valH(cx, y - (perto && j % 2 ? 18 : 6), t);
-      }else if(largMin <= bw + dentro + gap * 0.45){
-        rotulos += valH(cx, y - (perto && j % 2 ? 18 : 6), t, {px: VAL_MIN});
+      /* A orientação é do GRÁFICO, não de cada coluna: decidida lá em cima
+         pelo MAIOR número de todos. Decidir coluna a coluna deixava «658 K»
+         deitado ao lado de «1,06 M» em pé no mesmo desenho, que é o que estava
+         feio. Todos deitados em 12 px; se o maior não couber, todos em 11 px;
+         só se nem assim couber é que o gráfico inteiro vira em pé. */
+      if(!emPe){
+        rotulos += valH(cx, y - (perto && j % 2 ? 18 : 6), t,
+                        maiorTxt <= bw + dentro ? undefined : {px: VAL_MIN});
       }else{
         rotulos += valV(cx + 4, y - 6, t, {anc: "start"});
       }
@@ -4509,7 +4528,11 @@ function gLinhas(rots, series, o){
     else if(cabe(curto, VAL_MIN)){ fmtTxt = curto; pxTxt = VAL_MIN; }
     else fmtTxt = null;
   }
-  const usaFaixa = (n <= 1 || !fmtTxt || series.length > 3);
+  /* {soFim}: em curva ACUMULADA o número de cada ponto não informa nada que a
+     subida da linha já não diga, e doze deles poluem o desenho. Escreve-se só
+     a ponta de cada série — o valor de hoje —, que é o que se quer ler. */
+  const usaFaixa = !o.soFim && (n <= 1 || !fmtTxt || series.length > 3);
+  if(o.soFim){ fmtTxt = inteiro; pxTxt = VAL_PX; }
   /* com o valor ACIMA do ponto o topo precisa caber o número: com 22 px o
      rótulo do ponto mais alto era empurrado para baixo e acabava deitado
      em cima da própria bolinha */
@@ -4550,7 +4573,8 @@ function gLinhas(rots, series, o){
        topo já foi reservado. */
     const chao = topo + alt - 18;
     rots.forEach((_, i) => {
-      series.map((se, k) => ({se, k, v: se.vals[i]})).filter(p => vale(p.v))
+      series.map((se, k) => ({se, k, v: se.vals[i]}))
+        .filter(p => vale(p.v) && (!o.soFim || ultVal(p.se) === i))
         .sort((a, b) => b.v - a.v)
         .forEach((p, ordem) => {
           const y = Y(p.v);
@@ -5278,7 +5302,7 @@ function pgVisao(){
     m.map(x => {
       const o = orcMes(x.k, "rs");
       return {rot: MES3[+x.k.slice(5,7)-1] + (umAno ? "" : "/" + x.k.slice(2,4)), chave: x.k,
-              vals:[o, x.rs], txts:[rsC(o), rsC(x.rs)], delta: o ? x.rs/o - 1 : null};
+              vals:[o, x.rs], txts:[rsK(o), rsK(x.rs)], delta: o ? x.rs/o - 1 : null};
     }),
     [{nome:"Orçado", cor:"var(--s2)"}, {nome:"Realizado", cor:"var(--s1)"}],
     {bw:24, h:280, selecao: selDim("visao", "mes")});
@@ -5290,20 +5314,20 @@ function pgVisao(){
   const baseMod = semDim("visao", base, DIMS, "mod").filter(r => r[RT]);
   const totMod = soma(baseMod, vRS);
   const mods = agrupa(baseMod, r => nomeMod(r[MD]), {rs:vRS}).sort((a,b) => b.rs - a.rs);
-  el("vs-mod").innerHTML = gRosca(mods.map((x,i) => ({nome:x.k, val:x.rs, txt:rsC(x.rs), cor:COR[i%COR.length], chave:x.k})),
+  el("vs-mod").innerHTML = gRosca(mods.map((x,i) => ({nome:x.k, val:x.rs, txt: rsK(x.rs), cor:COR[i%COR.length], chave:x.k})),
       {centro: rsC(totMod), selecao: selDim("visao", "mod")})
     + legenda(mods.map((x,i) => ({nome:x.k, txt:pct1(totMod ? x.rs/totMod : 0), cor:COR[i%COR.length]})));
   ligaSelDim("vs-mod", "visao", "mod", pgVisao);
 
   const baseCli = semDim("visao", base, DIMS, "cli").filter(r => r[RT]);
   const cli = agrupa(baseCli, r => nomeCli(r[CL]) || "—", {rs:vRS}).sort((a,b) => b.rs - a.rs).slice(0,9);
-  el("vs-cli").innerHTML = gBarrasH(cli.map(c => ({rot: c.k.length > 26 ? c.k.slice(0,25)+"…" : c.k, val:c.rs, txt:rsC(c.rs), chave:c.k})),
+  el("vs-cli").innerHTML = gBarrasH(cli.map(c => ({rot: c.k.length > 26 ? c.k.slice(0,25)+"…" : c.k, val:c.rs, txt: rsK(c.rs), chave:c.k})),
     {rotL:172, selecao: selDim("visao", "cli"), legenda:[{nome:"Receita total no recorte", cor:"var(--s1)"}]});
   ligaSelDim("vs-cli", "visao", "cli", pgVisao);
 
   const baseMaq = semDim("visao", base, DIMS, "maq").filter(r => r[RT]);
   const maq = agrupa(baseMaq, r => nomeMaq(r[MQ]), {rs:vRS}).sort((a,b) => b.rs - a.rs).slice(0,9);
-  el("vs-maq").innerHTML = gBarrasH(maq.map(x => ({rot:x.k, val:x.rs, txt:rsC(x.rs), cor:"var(--s3)", chave:x.k})),
+  el("vs-maq").innerHTML = gBarrasH(maq.map(x => ({rot:x.k, val:x.rs, txt: rsK(x.rs), cor:"var(--s3)", chave:x.k})),
     {rotL:110, selecao: selDim("visao", "maq"), legenda:[{nome:"Receita por equipamento", cor:"var(--s3)"}]});
   ligaSelDim("vs-maq", "visao", "maq", pgVisao);
 }
@@ -5499,11 +5523,11 @@ function pgReceitas(){
     maq.length ? ["Total", ...tot.map(v => v ? rsC(v) : "—"), rsC(trt)] : null);
 
   const maqG = agrupa(semDim("receitas", todas, DIMS_RC, "maq"), r => nomeMaq(r[MQ]), {rt:vRS}).sort((a,b) => b.rt - a.rt);
-  el("rc-maq").innerHTML = gBarrasH(maqG.slice(0,14).map(m => ({rot:m.k, val:m.rt, txt:rsC(m.rt), chave:m.k})),
+  el("rc-maq").innerHTML = gBarrasH(maqG.slice(0,14).map(m => ({rot:m.k, val:m.rt, txt: rsK(m.rt), chave:m.k})),
     {rotL:110, selecao: selDim("receitas", "maq"), legenda:[{nome:"Receita total por equipamento", cor:"var(--s1)"}]});
   ligaSelDim("rc-maq", "receitas", "maq", pgReceitas);
 
-  const fat = TIPOS.map((t,i) => ({nome:t.nome, val:tot[i], txt:rsC(tot[i]), cor:COR[i%COR.length]}))
+  const fat = TIPOS.map((t,i) => ({nome:t.nome, val:tot[i], txt: rsK(tot[i]), cor:COR[i%COR.length]}))
                    .filter(f => f.val > 0).sort((a,b) => b.val - a.val);
   el("rc-tipo").innerHTML = gRosca(fat, {centro: rsC(trt)})
     + legenda(fat.map(f => ({nome:f.nome, txt:pct1(trt ? f.val/trt : 0), cor:f.cor})));
@@ -5513,7 +5537,7 @@ function pgReceitas(){
   el("rc-sem").innerHTML = gBarras(sem.map(s => {
     const r = rotSem(s.k), m = MES3[r.m];
     const rot2 = m !== mesAnt ? (mesAnt = m, m) : "";
-    return {rot: String(r.n), rot2, val: s.rs, txt: rsC(s.rs), cor:"var(--s3)", chave:s.k};
+    return {rot: String(r.n), rot2, val: s.rs, txt: rsK(s.rs), cor:"var(--s3)", chave:s.k};
   }), {bw:34, gap:8, h:270, base:50, selecao: selDim("receitas", "sem"),
        legenda: [{nome:"Receita total da semana", cor:"var(--s3)"}]});
   ligaSelDim("rc-sem", "receitas", "sem", pgReceitas);
@@ -5656,10 +5680,11 @@ function pgOrcado(){
   const dif = cr - co;                                  // negativo = abaixo da meta
   const rotuloDif = (d, meta) => (d >= 0 ? "+" : "−") + fmt(Math.abs(d))
                                + (meta ? ` (${d >= 0 ? "+" : "−"}${nf(Math.abs(d/meta)*100,1)}%)` : "");
+  const fmtAc = escOR === "rs" ? rsM : sq;
   el("or-meta").innerHTML = gLinhas(rots, [
-    {nome:"Meta acumulada", vals:acOrc, cor:"var(--s2)", tracejada:true, fmt},
-    {nome:"Realizado acumulado", vals:acReal, cor:"var(--s1)", fmt}
-  ], {extra: i => `${acReal[i] >= acOrc[i] ? "Acima da meta" : "Abaixo da meta"}|${rotuloDif(acReal[i]-acOrc[i], acOrc[i])}`})
+    {nome:"Meta acumulada", vals:acOrc, cor:"var(--s2)", tracejada:true, fmt: fmtAc},
+    {nome:"Realizado acumulado", vals:acReal, cor:"var(--s1)", fmt: fmtAc}
+  ], {soFim: true, extra: i => `${acReal[i] >= acOrc[i] ? "Acima da meta" : "Abaixo da meta"}|${rotuloDif(acReal[i]-acOrc[i], acOrc[i])}`})
   + legenda([
     {nome:`Meta acumulada ${anoM} até ${corte}`, txt:fmt(co), cor:"var(--s2)"},
     {nome:"Realizado acumulado", txt:fmt(cr), cor:"var(--s1)"},
@@ -5919,7 +5944,7 @@ function pgMargem(){
     ms.map(m => ({
       rot: MES3[+m.k.slice(5,7)-1] + (umAno ? "" : "/" + m.k.slice(2,4)),
       vals: [m.rec, m.cus, m.imp],
-      txts: [rsC(m.rec), rsC(m.cus), rsC(m.imp)],
+      txts: [rsK(m.rec), rsK(m.cus), rsK(m.imp)],
       pilula: {txt: mtP(m.rec - m.cus - m.imp, m.rec),
                cor: (m.rec - m.cus - m.imp) < 0 ? "var(--warn)" : null,
                bom: (m.rec - m.cus - m.imp) >= 0}
@@ -6341,7 +6366,7 @@ entrar();
 /* detalhe, fotoDe e iniciais saem daqui para a página «Sua gratificação» usar
    a MESMA tabela e o mesmo avatar da tela geral, em vez de uma cópia parecida
    que se afasta a cada ajuste. */
-window.PAINEL = {el, nf, rsC, PAGINAS, vaiPara, atualizar, detalhe, fotoDe, iniciais};
+window.PAINEL = {el, nf, rsC, rsM, rsK, PAGINAS, vaiPara, atualizar, detalhe, fotoDe, iniciais};
 /* ferramentas de desenho e de leitura, para os módulos que vierem depois.
    Só exporta o que já existe aqui — nada foi alterado para isso. */
 window.BARRA_FABRICA = criarBarra;
@@ -6560,7 +6585,7 @@ function margemPorObra(){
   return m;
 }
 
-window.GRAF = {margemPorObra, arrumaRotulos, tabelaPag, rsF, svg, nfp, pl, semanaCurta, semanaLonga, limitesSemana, ddmm, medeTxt, valH, valV, faixaVals, VAL_PX, VAL_MIN, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
+window.GRAF = {margemPorObra, arrumaRotulos, tabelaPag, rsF, rsM, rsK, svg, nfp, pl, semanaCurta, semanaLonga, limitesSemana, ddmm, medeTxt, valH, valV, faixaVals, VAL_PX, VAL_MIN, gBarras, gSobre, gGrupos, gBarrasH, gLinha, gLinhas, gRosca, legenda,
                kpi, tabela, segmentado, ligaDica, agrupa, soma, rotSem, quartaDaSemana,
                orcMes, marcarExpansiveis, abreLupa, esc, vazio, pct, pct1, rs, rsC, sq, nf,
                COR, MES, MES3, ANOS, alfa, brData, dt, iso};
@@ -6583,7 +6608,7 @@ window.GRAF = {margemPorObra, arrumaRotulos, tabelaPag, rsF, svg, nfp, pl, seman
 const P = window.PAINEL, G = window.GRAF;
 if(!P || !G) return;
 const {el, vaiPara, PAGINAS, detalhe, fotoDe, iniciais} = P;
-const {kpi, tabela, gBarras, esc, vazio, rs, rsC, nf, brData, COR} = G;
+const {kpi, tabela, gBarras, esc, vazio, rs, rsC, rsK, nf, brData, COR} = G;
 
 const LIN = () => window.MINHA_GRAT || [];
 const n0  = v => { const x = +v; return isFinite(x) ? x : 0; };
@@ -6780,7 +6805,7 @@ PAGINAS.minhagrat = () => { filtro(); pinta(); };
 (() => {
 
 const {nfp, pl} = window.GRAF;
-const {el, nf, rsC, PAGINAS} = window.PAINEL;
+const {el, nf, rsC, rsM, rsK, PAGINAS} = window.PAINEL;
 const q  = n => String(n).padStart(2, "0");
 const nu = v => typeof v === "number" ? v : (v === null || v === undefined || v === "" ? 0 : (Number(v) || 0));
 const tx = v => v === null || v === undefined ? "" : String(v).trim();
@@ -7487,7 +7512,7 @@ PAGINAS.usuarios = pgUsuarios;
 (() => {
 
 const {nfp, pl} = window.GRAF;
-const {el, nf, rsC} = window.PAINEL;
+const {el, nf, rsC, rsM, rsK} = window.PAINEL;
 
 /* ---------- mapa das colunas ----------
    A base antiga guarda o serviço na coluna "Equipamento" e não tem máquina.
@@ -8116,7 +8141,7 @@ else monta();
 (() => {
 
 const {nfp, pl} = window.GRAF;
-const {el, nf, rsC} = window.PAINEL;
+const {el, nf, rsC, rsM, rsK} = window.PAINEL;
 
 const q  = n => String(n).padStart(2, "0");
 const nu = v => typeof v === "number" ? v : (v === null || v === undefined || v === "" ? 0 : (Number(String(v).replace(",", ".")) || 0));
@@ -8400,7 +8425,7 @@ const G = window.GRAF;
 const {arrumaRotulos} = G;
 const {svg, kpi, tabela, gBarras, gGrupos, gBarrasH, gLinhas, gRosca, legenda, agrupa, soma,
        segmentado, ligaDica, quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC,
-       medeTxt, valH, valV, faixaVals, VAL_PX, VAL_MIN, nfp, pl,
+       medeTxt, valH, valV, faixaVals, VAL_PX, VAL_MIN, nfp, pl, rsM, rsK,
        semanaCurta, semanaLonga, limitesSemana, ddmm,
        COR, MES, MES3, alfa, brData, iso} = G;
 const criarBarra = window.BARRA_FABRICA;
@@ -9022,7 +9047,7 @@ function pgComClientes(){
     + kpi("Setores atendidos", nf(new Set(rows.map(setor)).size), "pela coluna Setor de Atuação");
 
   const gc = agrupa(fec, cli, {v: vfec}).sort((a,b) => b.v - a.v).slice(0,15);
-  põe("xn-top", gBarrasH(gc.map(x => ({rot: x.k, val: x.v, txt: rsC(x.v), chave: x.k})),
+  põe("xn-top", gBarrasH(gc.map(x => ({rot: x.k, val: x.v, txt: rsK(x.v), chave: x.k})),
     {rotL:230, w:1100, dica:true, rotuloDica:"Valor fechado", selecao: selG("cli")}),
     [{nome:"Valor fechado por cliente", cor:"var(--s1)"}]);
   clique("xn-top", "cli", pgComClientes);
@@ -9031,7 +9056,7 @@ function pgComClientes(){
   const gsv = agrupa(fec, setor, {v: vfec}).sort((a,b) => b.v - a.v);
   const tv = gsv.reduce((a,x) => a + x.v, 0);
   el("xn-setor-rs").innerHTML = gRosca(
-    gsv.map((x,i) => ({nome: x.k, val: x.v, txt: rsC(x.v), cor: COR[i % COR.length]})),
+    gsv.map((x,i) => ({nome: x.k, val: x.v, txt: rsK(x.v), cor: COR[i % COR.length]})),
     {centro: rsC(tv)}) + legenda(gsv.map((x,i) => ({nome: x.k, txt: pct1(tv ? x.v/tv : 0), cor: COR[i % COR.length]})));
 
   const gsn = agrupa(rows, setor, {}).sort((a,b) => b.n - a.n);
@@ -9129,7 +9154,7 @@ function pgComTicket(){
   const umAno = new Set(g.map(x => x.k.slice(0,4))).size === 1;
   põe("xt-mes", gBarras(g.map(x => ({
       rot: rotMes(x.k, umAno), val: x.n ? x.t/x.n : 0,
-      txt: rsC(x.n ? x.t/x.n : 0), cor:"var(--s1)", chave:x.k})),
+      txt: rsK(x.n ? x.t/x.n : 0), cor:"var(--s1)", chave:x.k})),
     {bw:44, gap:10, h:260, base:30, dica:true, rotuloDica:"Ticket médio"}),
     [{nome:"Ticket médio do mês", cor:"var(--s1)"}]);
 
@@ -9138,7 +9163,7 @@ function pgComTicket(){
   const gm = [...mm.values()].map(x => ({...x, med: x.n ? x.t/x.n : 0})).sort((a,b) => b.med - a.med);
   /* barra horizontal: «PDA - HAMMER» e «PCE Horizontal» não cabem lado a lado
      embaixo de uma coluna sem encavalar o nome do vizinho */
-  põe("xt-mod", gBarrasH(gm.map(x => ({rot:x.k, val:x.med, txt:rsC(x.med), chave:x.k})),
+  põe("xt-mod", gBarrasH(gm.map(x => ({rot:x.k, val:x.med, txt: rsK(x.med), chave:x.k})),
     {rotL:170, w:1100, dica:true, rotuloDica:"Ticket médio", selecao: selG("tmod")}),
     [{nome:"Ticket médio por modalidade", cor:"var(--s1)"}]);
   clique("xt-mod", "tmod", pgComTicket);
@@ -9171,7 +9196,7 @@ function pgComModalidade(){
   const umAno = new Set(g.map(x => x.k.slice(0,4))).size === 1;
   põe("xm-graf", gPilha(g.map(x => ({
       rot: rotMes(x.k, umAno), chave: x.k, vals: x.v,
-      txts: x.v.map(v => v ? rsC(v) : ""),
+      txts: x.v.map(v => v ? rsK(v) : ""),
       txtTot: rsC(x.v.reduce((a,b) => a+b, 0))})),
     ser, {bw:46, gap:12, h:330, semRotulo: true, semLegenda: true}), ser);
 
@@ -9219,7 +9244,7 @@ function pgComFechado(){
   if(escCF === "mes"){
     const {g, rot} = porMes(todas, r => r[DFE], {v: vfec});
     põe("xf-graf", gBarras(g.map(x => ({
-        rot: rot(x.k), val: x.v, txt: rsC(x.v), cor:"var(--s1)", chave:x.k})),
+        rot: rot(x.k), val: x.v, txt: rsK(x.v), cor:"var(--s1)", chave:x.k})),
       {bw:46, gap:11, h:300, base:30, selecao: selDe(pg), dica:true, rotuloDica:"Valor fechado"}),
       [{nome:"Valor fechado no mês", cor:"var(--s1)"}], pg, pgComFechado);
     avisoSel("xf-graf", pg, k => MES[+k.slice(5,7)-1] + "/" + k.slice(0,4), pgComFechado);
@@ -9232,7 +9257,7 @@ function pgComFechado(){
     põe("xf-graf", gBarras(g.map(([k,v]) => {
         const s = rotSem(k), mes = MES3[s.m];
         const rot2 = mes !== mesAnt ? (mesAnt = mes, mes) : "";
-        return {rot: String(s.n), rot2, val: v, txt: rsC(v), cor:"var(--s3)", chave:k};
+        return {rot: String(s.n), rot2, val: v, txt: rsK(v), cor:"var(--s3)", chave:k};
       }), {bw:34, gap:8, h:300, base:50, selecao: selDe(pg), dica:true, rotuloDica:"Valor fechado"}),
       [{nome:"Valor fechado na semana", cor:"var(--s3)"}], pg, pgComFechado);
     avisoSel("xf-graf", pg, k => { const s = rotSem(k); return `semana ${s.n} de ${MES[s.m]} (${semanaLonga(k)})`; }, pgComFechado);
@@ -9241,7 +9266,7 @@ function pgComFechado(){
 
   const sv = servicosDo(rows);
   const gm = agrupa(sv, s => s.nome, {v: s => s.valor}).sort((a,b) => b.v - a.v);
-  põe("xf-srv", gBarrasH(gm.map(x => ({rot:x.k, val:x.v, txt:rsC(x.v), chave:x.k})),
+  põe("xf-srv", gBarrasH(gm.map(x => ({rot:x.k, val:x.v, txt: rsK(x.v), chave:x.k})),
     {rotL:170, w:1100, dica:true, rotuloDica:"Valor fechado", selecao: selG("fmod")}),
     [{nome:"Valor fechado por modalidade", cor:"var(--s1)"}]);
   clique("xf-srv", "fmod", pgComFechado);
@@ -9299,7 +9324,7 @@ function pgComMetas(){
   const umAno = new Set(g.map(x => x.k.slice(0,4))).size === 1;
   const serMeta = [{nome:"Meta", cor:"var(--s2)"}, {nome:"Valor fechado", cor:"var(--s1)"}];
   põe("xg-mes", gGrupos(g.map(x => ({
-      rot: rotMes(x.k, umAno), chave: x.k, vals: [x.m, x.f], txts: [rsC(x.m), rsC(x.f)],
+      rot: rotMes(x.k, umAno), chave: x.k, vals: [x.m, x.f], txts: [rsK(x.m), rsK(x.f)],
       pilula: {txt: x.m ? pct1(x.f/x.m) : "—", cor: x.f >= x.m ? VERDE : VERMELHO,
                bom: x.f >= x.m}})),
     serMeta, {h:320, bw:30, semLegenda: true, dica:true}), serMeta);
@@ -9310,9 +9335,9 @@ function pgComMetas(){
   const accM = g.map(x => (am += x.m));
   const accF = g.map(x => (af += x.f));
   põe("xg-acum", gLinhas(rots, [
-      {nome:"Meta acumulada", cor:"var(--s2)", vals: accM, fmt: rsC, tracejada:true},
-      {nome:"Fechado acumulado", cor:"var(--s1)", vals: accF, fmt: rsC}],
-    {h:300,
+      {nome:"Meta acumulada", cor:"var(--s2)", vals: accM, fmt: rsM, tracejada:true},
+      {nome:"Fechado acumulado", cor:"var(--s1)", vals: accF, fmt: rsM}],
+    {h:300, soFim: true,
      /* o pop-up ganha o quanto se está acima ou abaixo da meta naquele ponto.
         O prefixo {pos}/{warn} é lido pelo ligaDica e vira a cor. */
      extra: i => {
@@ -9944,7 +9969,7 @@ const {el, nf, PAGINAS} = window.PAINEL;
 const G = window.GRAF;
 const {nfp, pl} = window.GRAF;
 const {kpi, tabela, gBarras, gGrupos, gSobre, gBarrasH, gLinhas, gRosca, legenda, agrupa,
-       quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC, COR, MES, MES3, alfa} = G;
+       quartaDaSemana, rotSem, esc, vazio, pct1, rs, rsC, rsM, rsK, COR, MES, MES3, alfa} = G;
 const criarBarra = window.BARRA_FABRICA;
 
 const HOJE = new Date().toISOString().slice(0, 10);
@@ -10227,13 +10252,13 @@ function barrasSemana(mapa, pg, cor, nome, op){
   return gBarras(chaves.map(k => {
     const r = rotuloSemana(k);
     return {rot: r.n, rot2: r.m, val: mapa.get ? (mapa.get(k) || 0) : (mapa[k] || 0),
-            txt: rsC(mapa.get ? (mapa.get(k) || 0) : (mapa[k] || 0)), cor, chave: k};
+            txt: rsK(mapa.get ? (mapa.get(k) || 0) : (mapa[k] || 0)), cor, chave: k};
   }), {bw, gap, h: 270, base: 56, selecao: selDe(pg),
        legenda: [{nome, cor}]});
 }
 function barrasMes(mapa, pg, cor){
   return gBarras(ordena(mapa).map(([k, v]) => ({
-    rot: MES3[+k.slice(5,7)-1], rot2: k.slice(0,4), val: v, txt: rsC(v), cor, chave: k
+    rot: MES3[+k.slice(5,7)-1], rot2: k.slice(0,4), val: v, txt: rsK(v), cor, chave: k
   })), {bw: 46, gap: 12, h: 250, base: 56, selecao: selDe(pg)});
 }
 
@@ -10475,7 +10500,7 @@ function pgFinVisao(){
   el("fv-mes").innerHTML = gGrupos(
     mm.map(m => ({rot: rotMes(m), chave: m,
                   vals: [a.get(m)||0, b.get(m)||0, c.get(m)||0],
-                  txts: [rsC(a.get(m)||0), rsC(b.get(m)||0), rsC(c.get(m)||0)], delta: null})),
+                  txts: [rsK(a.get(m)||0), rsK(b.get(m)||0), rsK(c.get(m)||0)], delta: null})),
     [{nome:"A faturar", cor:"var(--s2)"}, {nome:"Faturado", cor:"var(--s1)"}, {nome:"Recebido", cor:"var(--s3)"}],
     {bw: 20, h: 300, topo: 62, selecao: selDe(pg)});
   ligaSel("fv-mes", pg, redesenha(pg));
@@ -10485,12 +10510,12 @@ function pgFinVisao(){
   const cli = agrupa(notas, cliDe, {v: l => +l.valor_aprovado || 0})
               .sort((x, y) => y.v - x.v).slice(0, 9);
   el("fv-cli").innerHTML = gBarrasH(cli.map(x => ({
-    rot: x.k.length > 30 ? x.k.slice(0, 29) + "…" : x.k, val: x.v, txt: rsC(x.v)})),
+    rot: x.k.length > 30 ? x.k.slice(0, 29) + "…" : x.k, val: x.v, txt: rsK(x.v)})),
     {rotL: 190, legenda: [{nome:"Faturado no recorte", cor:"var(--s1)"}]});
 
   const totSel = notas.reduce((s, l) => s + (+l.valor_aprovado || 0), 0);
   const srv = agrupa(notas, l => l.servico || "—", {v: l => +l.valor_aprovado || 0}).sort((x, y) => y.v - x.v);
-  el("fv-srv").innerHTML = gRosca(srv.map((x, i) => ({nome: x.k, val: x.v, txt: rsC(x.v), cor: COR[i % COR.length]})),
+  el("fv-srv").innerHTML = gRosca(srv.map((x, i) => ({nome: x.k, val: x.v, txt: rsK(x.v), cor: COR[i % COR.length]})),
                                   {centro: rsC(totSel)})
     + legenda(srv.map((x, i) => ({nome: x.k, txt: pct1(totSel ? x.v / totSel : 0), cor: COR[i % COR.length]})));
 }
@@ -10582,7 +10607,7 @@ function pgFinFatura(){
 
   const pm = porMes(rows, "faturado", no);
   el("fj-mes").innerHTML = gBarras(ordena(pm).map(([k, v]) => ({
-    rot: MES3[+k.slice(5,7)-1], rot2: k.slice(0,4), val: v, txt: rsC(v), cor: "var(--s1)", chave: k})),
+    rot: MES3[+k.slice(5,7)-1], rot2: k.slice(0,4), val: v, txt: rsK(v), cor: "var(--s1)", chave: k})),
     {bw: 46, gap: 12, h: 240, base: 56, selecao: selDe(pg),
      legenda: [{nome:"Faturado no mês", cor:"var(--s1)"}]});
   ligaSel("fj-mes", pg, redesenha(pg));
@@ -10653,7 +10678,7 @@ function pgFinReceb(){
   /* consolidado por mês, abaixo das semanas */
   const pm = porMes(rows, "recebido", no);
   el("fr-mes").innerHTML = gBarras(ordena(pm).map(([k, v]) => ({
-    rot: MES3[+k.slice(5,7)-1], rot2: k.slice(0,4), val: v, txt: rsC(v), cor: "var(--s3)", chave: k})),
+    rot: MES3[+k.slice(5,7)-1], rot2: k.slice(0,4), val: v, txt: rsK(v), cor: "var(--s3)", chave: k})),
     {bw: 46, gap: 12, h: 240, base: 56, selecao: selDe(pg),
      legenda: [{nome:"Recebido no mês", cor:"var(--s3)"}]});
   ligaSel("fr-mes", pg, redesenha(pg));
@@ -10799,7 +10824,7 @@ function pgFinProg(){
   const m = agrupa(visComVenc, l => mes(vence(l)), {v: vAberto}).sort((a, b) => a.k.localeCompare(b.k));
   el("fp-mes").innerHTML = gBarras(m.map(x => {
     const atraso = x.k < mes(HOJE) ? dias(x.k + "-28", HOJE) : 0;
-    return {rot: MES3[+x.k.slice(5,7)-1], rot2: x.k.slice(0,4), val: x.v, txt: rsC(x.v),
+    return {rot: MES3[+x.k.slice(5,7)-1], rot2: x.k.slice(0,4), val: x.v, txt: rsK(x.v),
             cor: faixaDe(atraso).cor, chave: x.k};
   }), {bw: 46, gap: 12, h: 280, base: 56, selecao: selDe(pg)});
   el("fp-leg").innerHTML = legenda(FAIXAS.map(x => ({nome: x.nome, cor: x.cor})))
@@ -10868,7 +10893,7 @@ function pgFinProg(){
     const v = comNota.reduce((a, l) =>
       (vence(l) < ate && (!l.data_recebimento || l.data_recebimento > ate)) ? a + vAberto(l) : a, 0);
     return {rot: ate.slice(8,10) + "/" + ate.slice(5,7), rot2: ate.slice(0,4),
-            val: v, txt: rsC(v), cor: "#c0392b"};
+            val: v, txt: rsK(v), cor: "#c0392b"};
   });
   el("fp-hist").innerHTML = !colunas.length
     ? vazio("Poucas semanas no recorte para desenhar a série.")
@@ -10899,7 +10924,7 @@ function pgFinAFaturar(){
   const m = agrupa(neg, l => mes(l.data_envio), {v: l => +l.valor_medido_rev || 0})
             .sort((a, b) => a.k.localeCompare(b.k));
   el("fa-mes").innerHTML = gBarras(m.map(x => ({
-    rot: MES3[+x.k.slice(5,7)-1], rot2: x.k.slice(0,4), val: x.v, txt: rsC(x.v),
+    rot: MES3[+x.k.slice(5,7)-1], rot2: x.k.slice(0,4), val: x.v, txt: rsK(x.v),
     cor: "var(--s2)", chave: x.k})), {bw: 46, gap: 12, h: 260, base: 56, selecao: selDe(pg),
     legenda: [{nome:"A faturar — medição enviada e em negociação", cor:"var(--s2)"}]});
   ligaSel("fa-mes", pg, redesenha(pg));
@@ -10951,7 +10976,7 @@ function pgFinPanorama(){
   el("fn-mfr").innerHTML = gGrupos(
     mm1.map(m => ({rot: rotMes(m), chave: m,
                    vals: [d.get(m)||0, b.get(m)||0, c.get(m)||0],
-                   txts: [rsC(d.get(m)||0), rsC(b.get(m)||0), rsC(c.get(m)||0)], delta: null})),
+                   txts: [rsK(d.get(m)||0), rsK(b.get(m)||0), rsK(c.get(m)||0)], delta: null})),
     [{nome:"Medido", cor:"var(--s2)"}, {nome:"Faturado", cor:"var(--s1)"}, {nome:"Recebido", cor:"var(--s3)"}],
     {bw: 20, h: 300, topo: 62, selecao: sel});
   ligaSel("fn-mfr", pg, redesenha(pg));
@@ -10962,7 +10987,7 @@ function pgFinPanorama(){
   el("fn-mes").innerHTML = gGrupos(
     mm2.map(m => ({rot: rotMes(m), chave: m,
                    vals: [a.get(m)||0, b.get(m)||0, c.get(m)||0],
-                   txts: [rsC(a.get(m)||0), rsC(b.get(m)||0), rsC(c.get(m)||0)], delta: null})),
+                   txts: [rsK(a.get(m)||0), rsK(b.get(m)||0), rsK(c.get(m)||0)], delta: null})),
     [{nome:"A faturar", cor:"var(--s2)"}, {nome:"Faturado", cor:"var(--s1)"}, {nome:"Recebido", cor:"var(--s3)"}],
     {bw: 20, h: 300, topo: 62, selecao: sel});
   ligaSel("fn-mes", pg, redesenha(pg));
@@ -11157,7 +11182,7 @@ function pgFinFatRec(){
       const p = o.v ? o.vpg / o.v : 0;
       const c = p > 0.8 ? "var(--s3)" : p > 0.6 ? "#eda100" : "#c0392b";
       return {rot: rotMes(m), chave: m, cap: o.v, real: o.vpg,
-              txtCap: rsC(o.v), txtReal: rsC(o.vpg), txtPct: pct1(p),
+              txtCap: rsK(o.v), txtReal: rsK(o.vpg), txtPct: pct1(p),
               cor: c, corFundo: "var(--surface-3)", corPct: c};
     }),
     {bw: 44, gap: 16, h: 320, selecao: selDe(pg), pctDentro: true,
@@ -11173,8 +11198,8 @@ function pgFinFatRec(){
   const accE = [], accP = [];
   mm.forEach(m => { const o = porComp.get(m); ae += o.v; ap += o.vpg; accE.push(ae); accP.push(ap); });
   el("ft-acum").innerHTML = gLinhas(mm.map(rotMes),
-    [{nome:"Emitido", vals: accE, cor:"var(--s1)", fmt: rsC},
-     {nome:"Já recebido", vals: accP, cor:"var(--s3)", fmt: rsC}], {h: 280});
+    [{nome:"Emitido", vals: accE, cor:"var(--s1)", fmt: rsM},
+     {nome:"Já recebido", vals: accP, cor:"var(--s3)", fmt: rsM}], {h: 280, soFim: true});
   G.ligaDica(el("ft-acum"));
 
   const sf = selDe(pg);
@@ -11221,17 +11246,17 @@ function pgFinComp(){
   [["medido", "fc-l-med", "fc-a-med"], ["faturado", "fc-l-fat", "fc-a-fat"],
    ["recebido", "fc-l-rec", "fc-a-rec"]].forEach(([medida, idL, idA]) => {
     const series = anos.map((a, i) => ({
-      nome: a, cor: COR[i % COR.length], fmt: rsC,
+      nome: a, cor: COR[i % COR.length], fmt: rsK,
       vals: idx.map(j => serie(medida, a)[j])
     }));
-    const leg = legenda(anos.map((a, i) => ({nome: a, txt: rsC(series[i].vals.reduce((x, v) => x + v, 0)), cor: COR[i % COR.length]})));
+    const leg = legenda(anos.map((a, i) => ({nome: a, txt: rsK(series[i].vals.reduce((x, v) => x + v, 0)), cor: COR[i % COR.length]})));
     el(idL).innerHTML = gLinhas(rotsSel, series, {h: 280, chaves: rotsSel, selecao: sel, semLegenda: true}) + leg;
     G.ligaDica(el(idL));
     ligaSel(idL, pg, redesenha(pg));
     el(idA).innerHTML = gLinhas(rotsSel, series.map(se => {
       let t = 0;
       return Object.assign({}, se, {vals: se.vals.map(v => (t += v))});
-    }), {h: 280, chaves: rotsSel, selecao: sel, semLegenda: true}) + leg;
+    }), {h: 280, chaves: rotsSel, selecao: sel, semLegenda: true, soFim: true}) + leg;
     G.ligaDica(el(idA));
     ligaSel(idA, pg, redesenha(pg));
   });
@@ -11307,8 +11332,8 @@ function pgFinMeta(){
     return;
   }
   el("fg-linha").innerHTML = gLinhas(mm.map(m => MES3[+m.slice(5,7)-1]),
-    [{nome:"Meta acumulada", vals: accM, cor:"var(--s2)", fmt: rsC, tracejada: true},
-     {nome:"Faturamento acumulado", vals: accF, cor:"var(--s1)", fmt: rsC}], {h: 300});
+    [{nome:"Meta acumulada", vals: accM, cor:"var(--s2)", fmt: rsM, tracejada: true},
+     {nome:"Faturamento acumulado", vals: accF, cor:"var(--s1)", fmt: rsM}], {h: 300, soFim: true});
   G.ligaDica(el("fg-linha"));
 
   const todosMeses = Array.from({length: 12}, (_, i) => `${anoAlvo}-${String(i+1).padStart(2,"0")}`)
@@ -11316,7 +11341,7 @@ function pgFinMeta(){
   el("fg-mes").innerHTML = gGrupos(
     todosMeses.map(m => {
       const o = metaAte(m), r = b.get(m) || 0;
-      return {rot: MES3[+m.slice(5,7)-1], chave: m, vals: [o, r], txts: [rsC(o), rsC(r)],
+      return {rot: MES3[+m.slice(5,7)-1], chave: m, vals: [o, r], txts: [rsK(o), rsK(r)],
               delta: o ? r / o - 1 : null};
     }),
     [{nome:"Meta", cor:"var(--s2)"}, {nome:"Faturado", cor:"var(--s1)"}],
@@ -11481,10 +11506,10 @@ function pgFinDesconto(){
      aprovação é feita entre iguais, com o pendente mostrado como o que é. */
   const revSemNf = rev - revNf;
   el("fd-funil").innerHTML = gBarras([
-      {rot: "Medido bruto",   val: bruto,  txt: rsC(bruto),  cor: "var(--s4)"},
-      {rot: "Revisado",       val: rev,    txt: rsC(rev),    cor: "var(--s2)"},
-      {rot: "Revisado c/ nota",val: revNf, txt: rsC(revNf),  cor: "#7b61c9"},
-      {rot: "Aprovado",       val: apr,    txt: rsC(apr),    cor: "var(--s1)"},
+      {rot: "Medido bruto",   val: bruto,  txt: rsK(bruto),  cor: "var(--s4)"},
+      {rot: "Revisado",       val: rev,    txt: rsK(rev),    cor: "var(--s2)"},
+      {rot: "Revisado c/ nota",val: revNf, txt: rsK(revNf),  cor: "#7b61c9"},
+      {rot: "Aprovado",       val: apr,    txt: rsK(apr),    cor: "var(--s1)"},
     ], {bw: 50, gap: 16, h: 250, base: 48,
         legenda: [{nome:"Medido em campo", cor:"var(--s4)"},
                   {nome:"Depois da revisão", cor:"var(--s2)"},
@@ -11532,8 +11557,8 @@ function pgFinDesconto(){
     ? gGrupos(mm.map(m => {
         const vs = faixas.map(f => cubo.get(m + "|" + f) || 0);
         const t = vs.reduce((a, v) => a + v, 0);
-        return {rot: rotMes(m), vals: vs, txts: vs.map(v => rsC(v)), delta: null,
-                pilula: t ? {txt: rsC(t), cor: "var(--s1)"} : null};
+        return {rot: rotMes(m), vals: vs, txts: vs.map(v => rsK(v)), delta: null,
+                pilula: t ? {txt: rsK(t), cor: "var(--s1)"} : null};
       }),
       faixas.map((f, i) => ({nome: f, cor: COR[i % COR.length]})),
       {bw: 17, h: 320, topo: 72})
@@ -11823,7 +11848,7 @@ function pgPanoramaGeral(){
   el("pn-mat").innerHTML = mc.length
     ? gGrupos(mc.map(m => {
         const o = cub.get(m), q = o[0] ? o[2]/o[0] : 0;
-        return {rot: rotMes(m), chave: m, vals: o, txts: o.map(v => rsC(v)), delta: null,
+        return {rot: rotMes(m), chave: m, vals: o, txts: o.map(v => rsK(v)), delta: null,
                 pilula: {txt: pct1(q),
                          cor: q > 0.8 ? "var(--pos)" : q > 0.6 ? "#eda100" : "#c0392b"}};
       }), [{nome:"Medido no mês", cor:"var(--s2)"},
@@ -11881,7 +11906,7 @@ function pgPanoramaGeral(){
   el("pn-mes").innerHTML = mm.length
     ? gGrupos(mm.map(m => {
         const vs = ESTAGIOS.map(es => cubo.get(m + "|" + es.id) || 0);
-        return {rot: rotMes(m), chave: m, vals: vs, txts: vs.map(v => rsC(v)), delta: null};
+        return {rot: rotMes(m), chave: m, vals: vs, txts: vs.map(v => rsK(v)), delta: null};
       }), ESTAGIOS.map(es => ({nome: es.nome, cor: es.cor})),
       {bw: 17, h: 320, topo: 70, selecao: selDe(pg)})
     : vazio("Sem lançamentos no recorte.");
