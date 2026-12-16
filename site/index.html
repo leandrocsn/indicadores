@@ -581,6 +581,9 @@ main, .wrap, .pagina{min-width:0}
    com o gráfico e sumia pela borda. Aqui ela fica sempre centralizada. */
 .legenda-fora .legenda{justify-content:center; margin-top:12px}
 /* comparador de períodos: dois gráficos iguais, um embaixo do outro */
+/* valor de gráfico de linha: contorno da cor do fundo, para o número não
+   disputar espaço com a própria linha quando ela passa por trás dele */
+.vnum.vlinha{paint-order:stroke; stroke:var(--surface); stroke-width:3.5px; stroke-linejoin:round}
 .teto{stroke:var(--line-strong); stroke-width:1; stroke-dasharray:4 4; opacity:.75}
 .teto-rot{font-size:10.5px; fill:var(--ink-3); font-variant-numeric:tabular-nums}
 .cmp-corte{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:6px 0 2px}
@@ -4458,7 +4461,7 @@ function gLinha(pts, o){
   pts.forEach((p, i) => {
     s += `<g><title>${esc(p.rot)}: ${esc(p.txt)}</title>`
        + `<circle cx="${X(i)}" cy="${Y(p.val)}" r="3.4" fill="var(--surface)" stroke="var(--s1)" stroke-width="2"></circle>`
-       + `<text class="vlr" x="${X(i)}" y="${Y(p.val)-11}" text-anchor="middle" style="font-size:10px">${esc(p.txt)}</text>`
+       + valH(X(i), Y(p.val)-11, p.txt, {cls: "vlinha"})
        + `<text class="eixo" x="${X(i)}" y="${h-base+17}" text-anchor="middle">${esc(p.rot)}</text></g>`;
   });
   if(!o.semDica){
@@ -4477,7 +4480,7 @@ function gLinhas(rots, series, o){
   o = o || {};
   /* lado maior: com 26 px os textos das pontas saíam uns 5 px para fora do
      desenho em Ensaios e preço médio */
-  const h = o.h || 270, topo = 22, base = 40, lado = o.lado || 46;
+  const h = o.h || 270, base = 40, lado = o.lado || 46;
   const n = rots.length;
   if(!n) return vazio();
   /* largCol: a distância entre categorias pode vir de fora, para este gráfico
@@ -4488,8 +4491,30 @@ function gLinhas(rots, series, o){
      de desenhar um valor que não existe. Série sem nenhum ponto válido some. */
   const vale = v => v !== null && v !== undefined && isFinite(v);
   const max = Math.max(...series.flatMap(s => s.vals.filter(vale)), 0) || 1;
-  const alt = h - topo - base;
   const X = i => lado + (n === 1 ? (w-lado*2)/2 : i*((w-lado*2)/(n-1)));
+  const passo = n > 1 ? X(1) - X(0) : w;
+  /* ---- em que formato os valores cabem junto aos pontos ----
+     Tenta o número cheio a 12 px, depois a 11 px, depois sem o «R$» a 11 px,
+     exigindo FOLGA de 10 px entre um rótulo e o seguinte: sem essa folga dois
+     valores ficam colados e viram um borrão, mesmo sem se sobrepor. Só quando
+     nem o formato mais curto cabe é que os valores descem para a faixa. */
+  const curto = t => String(t).replace(/^R\$\s*/, "");
+  const inteiro = t => String(t);
+  const largMax = (fmt, px) => Math.max(...series.flatMap(se =>
+    se.vals.filter(vale).map(v => medeTxt(fmt(se.fmt ? se.fmt(v) : v), px))), 0);
+  const cabe = (f, p) => largMax(f, p) + 10 <= passo;
+  let fmtTxt = inteiro, pxTxt = VAL_PX;
+  if(!cabe(inteiro, VAL_PX)){
+    if(cabe(inteiro, VAL_MIN)) pxTxt = VAL_MIN;
+    else if(cabe(curto, VAL_MIN)){ fmtTxt = curto; pxTxt = VAL_MIN; }
+    else fmtTxt = null;
+  }
+  const usaFaixa = (n <= 1 || !fmtTxt || series.length > 3);
+  /* com o valor ACIMA do ponto o topo precisa caber o número: com 22 px o
+     rótulo do ponto mais alto era empurrado para baixo e acabava deitado
+     em cima da própria bolinha */
+  const topo = usaFaixa ? 22 : 34;
+  const alt = h - topo - base;
   const Y = v => topo + alt - v/max*alt;
   let s = "";
   series.forEach(se => {
@@ -4513,21 +4538,31 @@ function gLinhas(rots, series, o){
      folga horizontal, todo ponto é rotulado (séries alternando acima e abaixo
      para não se encostarem); se não tiverem, os valores descem para a faixa
      alinhada às categorias, uma linha por série. */
-  let rotPontos = "", usaFaixa = false;
-  const passo = n > 1 ? X(1) - X(0) : w;
-  const maiorTxt = Math.max(...series.flatMap(se =>
-    se.vals.filter(vale).map(v => medeTxt(se.fmt ? se.fmt(v) : v))), 0);
-  if(n <= 1 || maiorTxt + 6 > passo || series.length > 3){
-    usaFaixa = true;
-  }else{
-    series.forEach((se, k) => {
-      const acima = k % 2 === 0;
-      se.vals.forEach((v, i) => {
-        if(!vale(v)) return;
-        const y = Y(v);
-        rotPontos += valH(X(i), acima ? Math.max(y - 8, topo + 10) : Math.min(y + 15, topo + alt),
-                          se.fmt ? se.fmt(v) : v, {cor: se.cor});
-      });
+  let rotPontos = "";
+  if(!usaFaixa){
+    /* PONTO A PONTO, não série a série: em cada categoria o maior valor leva o
+       rótulo acima e os menores abaixo. Fixar «série 0 em cima, série 1
+       embaixo» fazia o número da série de baixo cruzar a própria linha quando
+       ela era a mais alta do gráfico. Quem está no fundo do desenho também
+       sobe, porque abaixo dele só existe o eixo.
+       Nada de prender o rótulo ao topo: isso empurrava o número do ponto mais
+       alto para baixo e ele acabava deitado em cima da bolinha — o espaço do
+       topo já foi reservado. */
+    const chao = topo + alt - 18;
+    rots.forEach((_, i) => {
+      series.map((se, k) => ({se, k, v: se.vals[i]})).filter(p => vale(p.v))
+        .sort((a, b) => b.v - a.v)
+        .forEach((p, ordem) => {
+          const y = Y(p.v);
+          /* séries empatadas no mesmo ponto (dois zeros, por exemplo) cairiam
+             exatamente no mesmo lugar e uma delas sumiria: cada uma desce (ou,
+             se já está no fundo do desenho, sobe) mais um degrau */
+          const abaixo = ordem > 0 && y < chao;
+          const yr = abaixo ? y + 20 + (ordem-1)*14 : y - 13 - ordem*14;
+          rotPontos += valH(X(i), yr,
+            fmtTxt(p.se.fmt ? p.se.fmt(p.v) : p.v),
+            {cor: p.se.cor, px: pxTxt, cls: "vlinha"});
+        });
     });
   }
   if(usaFaixa){
