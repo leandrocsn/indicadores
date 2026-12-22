@@ -1460,7 +1460,7 @@ body.escolhendo{overflow:hidden}
       <button class="nav" type="button" data-pg="minhagrat"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Sua gratificação</span></button>
       </div></div><div class="navmod" data-mod="adm"><button class="navmod-t" type="button" data-abre="adm" aria-expanded="false"><span>Administração</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="navsub">
       <button class="nav" type="button" data-pg="dados"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4M8 13h8M8 17h5"/></svg><span>Atualização de dados</span></button>
-      <button class="nav" type="button" data-pg="usuarios"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg><span>Usuários e permissões</span></button>
+      <button class="nav" type="button" data-pg="usuarios"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg><span>Usuários e permissões</span></button><button class="nav" type="button" data-pg="liberacao"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>Liberação da gratificação</span></button>
     </div></div></nav>
     <div class="quem-sou" id="quem-sou"></div>
         <button class="sair" id="btn-sair" type="button" title="Sair da plataforma">
@@ -2751,17 +2751,6 @@ body.escolhendo{overflow:hidden}
 
   <div class="kpis" id="kpis"></div>
 
-  <section class="panel" id="pub-bloco" hidden>
-    <header>
-      <h2>Visível para a equipe</h2>
-      <p class="hint">Cada fechamento só aparece em «Sua gratificação» depois de liberado aqui.
-         Carga nova no mesmo fechamento derruba a liberação, para uma correção não chegar ao
-         colaborador antes da sua conferência.</p>
-    </header>
-    <div id="pub-lista"></div>
-    <p class="hint" id="pub-aviso"></p>
-  </section>
-
   <section class="panel ficha" id="ficha" hidden></section>
 
   <section class="panel">
@@ -2819,6 +2808,28 @@ body.escolhendo{overflow:hidden}
          O filtro de verdade está no banco — a política de leitura da tabela
          gratificacao só devolve as linhas do colaborador vinculado ao login.
          Esta tela nunca pede dados de colegas nem da receita da empresa. -->
+    <section class="pagina" id="pg-liberacao">
+      <div class="wrap">
+        <div class="cab">
+          <div>
+            <h1>Liberação da gratificação</h1>
+            <p>O que a equipe de campo pode ver em «Sua gratificação». Nada aparece para eles
+               enquanto você não liberar aqui.</p>
+          </div>
+        </div>
+        <section class="panel" id="pub-bloco">
+          <header>
+            <h2>Visível para a equipe</h2>
+            <p class="hint">Confira o fechamento na tela de Gratificação e volte aqui para liberar.
+               Carga nova no mesmo fechamento derruba a liberação, para uma correção não chegar ao
+               colaborador antes da sua conferência.</p>
+          </header>
+          <div id="pub-lista"></div>
+          <p class="hint" id="pub-aviso"></p>
+        </section>
+      </div>
+    </section>
+
     <section class="pagina" id="pg-minhagrat">
       <div class="wrap">
         <div class="cab"><div class="eu-cab">
@@ -8081,11 +8092,11 @@ el("pub-lista").addEventListener("click", ev => {
   alterna(b.dataset.fech, b.dataset.ligar === "1");
 });
 
-/* a seção aparece ao entrar na tela de gratificação, e relê a cada entrada */
-const antes = window.PAINEL.PAGINAS.gratificacao;
-window.PAINEL.PAGINAS.gratificacao = function(){
+/* a lista é relida a cada entrada na página: entre a sua conferência e o
+   clique, uma importação pode ter derrubado a liberação */
+const antes = window.PAINEL.PAGINAS.liberacao;
+window.PAINEL.PAGINAS.liberacao = function(){
   if(typeof antes === "function") antes.apply(this, arguments);
-  bloco.hidden = false;
   pinta();
   ler().then(e => {
     MSG = e ? `<b>Não consegui ler a liberação:</b> ${esc(e.message)}`
@@ -12659,7 +12670,7 @@ function ajustarMenu(papel){
      quem não for vê o aviso de acesso restrito em vez de um menu diferente do
      que o colega ao lado enxerga. Fotos continua fora para quem não é admin. */
   if(papel !== "admin"){
-    ["fotos", "dados", "usuarios"].forEach(pg => {
+    ["fotos", "dados", "usuarios", "liberacao"].forEach(pg => {
       const b = document.querySelector(`.nav[data-pg="${pg}"]`);
       if(!b) return;
       b.dataset.bloq = "adm";
