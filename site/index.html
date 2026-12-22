@@ -584,6 +584,28 @@ main, .wrap, .pagina{min-width:0}
 /* valor de gráfico de linha: contorno da cor do fundo, para o número não
    disputar espaço com a própria linha quando ela passa por trás dele */
 .vnum.vlinha{paint-order:stroke; stroke:var(--surface); stroke-width:3.5px; stroke-linejoin:round}
+/* ---- liberação da gratificação ---- */
+.pub-lista{display:flex; flex-direction:column; gap:8px}
+.pub-item{display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:10px 14px; border:1px solid var(--line); border-radius:11px; background:var(--surface)}
+.pub-item.on{border-color:var(--s3); background:color-mix(in srgb, var(--s3) 7%, var(--surface))}
+.pub-id{flex:1 1 160px; min-width:0}
+.pub-id b, .pub-id span{overflow-wrap:anywhere}
+.pub-id b{display:block; font-size:14px}
+.pub-id span{font-size:12px; color:var(--ink-3)}
+.pub-sit{display:flex; flex-direction:column; gap:2px; align-items:flex-end; margin-left:auto}
+.pub-tag{font-size:11.5px; font-weight:600; padding:2px 9px; border-radius:9px}
+.pub-tag.sim{background:color-mix(in srgb, var(--s3) 18%, transparent); color:var(--pos)}
+.pub-tag.nao{background:var(--surface-2); color:var(--ink-3)}
+.pub-quem{font-size:11px; color:var(--ink-3)}
+.pub-b{min-width:92px}
+.pub-mais{align-self:flex-start; background:var(--surface-2); color:var(--ink-2); font-size:12.5px}
+.pub-b.solto{background:var(--surface-2); color:var(--ink-2)}
+@media (max-width:640px){
+  .pub-item{padding:10px 12px; gap:8px}
+  .pub-sit{align-items:flex-start; margin-left:0}
+  .pub-b{width:100%; min-width:0}
+}
 .teto{stroke:var(--line-strong); stroke-width:1; stroke-dasharray:4 4; opacity:.75}
 .teto-rot{font-size:10.5px; fill:var(--ink-3); font-variant-numeric:tabular-nums}
 .cmp-corte{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:6px 0 2px}
@@ -2729,6 +2751,17 @@ body.escolhendo{overflow:hidden}
 
   <div class="kpis" id="kpis"></div>
 
+  <section class="panel" id="pub-bloco" hidden>
+    <header>
+      <h2>Visível para a equipe</h2>
+      <p class="hint">Cada fechamento só aparece em «Sua gratificação» depois de liberado aqui.
+         Carga nova no mesmo fechamento derruba a liberação, para uma correção não chegar ao
+         colaborador antes da sua conferência.</p>
+    </header>
+    <div id="pub-lista"></div>
+    <p class="hint" id="pub-aviso"></p>
+  </section>
+
   <section class="panel ficha" id="ficha" hidden></section>
 
   <section class="panel">
@@ -3534,6 +3567,9 @@ function render(rows, rotulo){
 
 /* ---------- filtros ---------- */
 let LINHAS = DADOS;
+/* a tela de publicação precisa dos totais por fechamento; a função acompanha
+   a troca de LINHAS numa importação nova */
+window.GRAT_LINHAS = () => LINHAS;
 
 const NOME_MES = ["janeiro","fevereiro","março","abril","maio","junho",
                   "julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -4422,7 +4458,12 @@ function gBarrasH(itens, o){
      <svg> só com viewBox; como o CSS manda .graf{width:100%}, ele esticava até
      a largura do painel e AMPLIAVA tudo junto — barra, número e nome. Agora usa
      o mesmo svg() dos outros gráficos, que fixa largura e altura em pixels. */
-  const w = o.w || 520, barMax = w - rotL - 84;
+  /* o espaço à direita é medido pelo MAIOR rótulo, não chutado em 84 px: com
+     «R$851 K · 9,0%» a barra mais longa chegava a encostar no número, e num
+     gráfico mais apertado o texto saía pela borda. */
+  const w = o.w || 520;
+  const reservaDir = Math.max(84, Math.max(...itens.map(i => medeTxt(i.txt)), 0) + 18);
+  const barMax = Math.max(w - rotL - reservaDir, 60);
   const h = itens.length*(alt+gap);
   /* nome maior que a coluna da esquerda é cortado pela borda do SVG: apara com
      reticências em vez de sumir com o começo do nome. A largura é medida letra
@@ -4450,7 +4491,7 @@ function gBarrasH(itens, o){
        + `<text class="eixo" x="${rotL-9}" y="${y+alt/2+4}" text-anchor="end" style="fill:var(--ink-2)">${esc(curto(it.rot))}</text>`
        + `<rect x="${rotL}" y="${y+3}" width="${barMax}" height="${alt-6}" rx="3" fill="var(--surface-2)"></rect>`
        + `<rect class="barra" x="${rotL}" y="${y+3}" width="${a}" height="${alt-6}" rx="3" fill="${it.cor || COR[0]}"></rect>`
-       + valH(rotL+barMax+8, y+alt/2+4, it.txt, {anc: "start"}) + `</g>`;
+       + valH(rotL+barMax+11, y+alt/2+4, it.txt, {anc: "start"}) + `</g>`;
   });
   /* faixa de leitura em toda barra; com chave, a barra inteira clica */
   if(!o.semDica) itens.forEach((it, i) => {
@@ -4517,7 +4558,11 @@ function gLinhas(rots, series, o){
      exigindo FOLGA de 10 px entre um rótulo e o seguinte: sem essa folga dois
      valores ficam colados e viram um borrão, mesmo sem se sobrepor. Só quando
      nem o formato mais curto cabe é que os valores descem para a faixa. */
-  const curto = t => String(t).replace(/^R\$\s*/, "");
+  /* forma curta: tira o «R$» e abrevia a unidade («18 dias» → «18 d»). É o
+     que permite rotular ponto a ponto num gráfico apertado — como o prazo de
+     pagamento, cuja coluna é estreita porque fica alinhada com o gráfico de
+     cima. O texto por extenso continua no pop-up e no detalhamento. */
+  const curto = t => String(t).replace(/^R\$\s*/, "").replace(/\s*dias?$/, " d");
   const inteiro = t => String(t);
   const largMax = (fmt, px) => Math.max(...series.flatMap(se =>
     se.vals.filter(vale).map(v => medeTxt(fmt(se.fmt ? se.fmt(v) : v), px))), 0);
@@ -4581,7 +4626,10 @@ function gLinhas(rots, series, o){
           /* séries empatadas no mesmo ponto (dois zeros, por exemplo) cairiam
              exatamente no mesmo lugar e uma delas sumiria: cada uma desce (ou,
              se já está no fundo do desenho, sobe) mais um degrau */
-          const abaixo = ordem > 0 && y < chao;
+          /* abaixo só se o número couber dentro do desenho. Sem esse teste, a
+             série mais baixa (a de 2024, por exemplo) jogava o valor em cima
+             do nome do mês no eixo. Não cabendo, ele sobe, empilhado. */
+          const abaixo = ordem > 0 && y < chao && y + 20 <= topo + alt - 2;
           const yr = abaixo ? y + 20 + (ordem-1)*14 : y - 13 - ordem*14;
           rotPontos += valH(X(i), yr,
             fmtTxt(p.se.fmt ? p.se.fmt(p.v) : p.v),
@@ -6746,8 +6794,13 @@ function pinta(){
   /* lançamentos: a mesma tabela que a tela geral abre embaixo de cada pessoa */
   const alvo = el("eu-tab");
   if(!ls.length){
+    /* sem NENHUM lançamento não dá para saber, daqui, se a pessoa ainda não
+       teve gratificação ou se o fechamento não foi liberado — o banco não
+       devolve o que não está publicado. A mensagem cobre os dois casos sem
+       afirmar o que não se sabe. */
     alvo.innerHTML = vazio(SEL ? "Nenhum lançamento seu neste período."
-                               : "Ainda não há lançamentos seus na base.");
+      : "Nenhum fechamento liberado até agora. Assim que o administrativo conferir "
+      + "e liberar o período, ele aparece aqui.");
   }else if(estreito()){
     const ord = ls.slice().sort((a, b) => String(a.data || "").localeCompare(String(b.data || "")));
     alvo.innerHTML = `<div class="eu-lista">` + ord.map(l => {
@@ -7857,6 +7910,189 @@ if(window.PAINEL.PAGINAS && window.PAINEL.PAGINAS.dados){
   const antes = window.PAINEL.PAGINAS.dados;
   window.PAINEL.PAGINAS.dados = function(){ antes.apply(this, arguments); monta(); recalcula(); };
 }
+})();
+
+</script>
+<script type="text/plain" id="js-publicar">
+/* ============================================================
+   PUBLICAÇÃO DA GRATIFICAÇÃO — o que a equipe pode ver.
+
+   A carga de um fechamento entra no banco antes da conferência. Até aqui,
+   tudo que entrava já aparecia na página «Sua gratificação» de cada
+   colaborador. Agora cada fechamento tem um interruptor: enquanto não for
+   ligado, o período não existe para quem é do operacional.
+
+   O corte verdadeiro está NO BANCO (política de leitura da tabela
+   `gratificacao` + função fechamento_publicado). Esta tela só opera o
+   interruptor — esconder apenas aqui seria aparência de segurança.
+
+   Uma carga nova no mesmo fechamento derruba a liberação por gatilho no
+   banco, então uma correção nunca chega ao colaborador sem conferência.
+   Só administrador vê e usa esta seção.
+   ============================================================ */
+(() => {
+const el = id => document.getElementById(id);
+const SB = window.SB;
+if(!SB) return;
+
+const bloco = el("pub-bloco");
+if(!bloco) return;
+const ehAdmin = !!(window.PERFIL && window.PERFIL.papel === "admin");
+if(!ehAdmin) return;            /* para os demais a seção fica oculta */
+
+const G = window.GRAF || {};
+const brl = v => "R$ " + (+v || 0).toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const esc = G.esc || (t => String(t == null ? "" : t).replace(/[&<>"]/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])));
+const quando = t => {
+  if(!t) return "";
+  const d = new Date(t);
+  return isNaN(d) ? "" : d.toLocaleDateString("pt-BR") + " às "
+       + d.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
+};
+
+let ESTADO = null;              /* fechamento → {publicado, publicado_por, publicado_em} */
+let ocupado = false;
+/* a mensagem de erro fica guardada: antes, o redesenho logo em seguida
+   sobrescrevia o aviso com a contagem e o erro passava despercebido */
+let MSG = "";
+/* a lista cresce um item por mês: só os recentes ficam à vista, que é onde a
+   liberação acontece. O resto abre num clique, sem sair da tela. */
+let TODOS = false;
+const RECENTES = 6;
+
+/* totais por fechamento, a partir das linhas já carregadas na tela */
+function resumo(){
+  const m = new Map();
+  const linhas = (window.GRAT_LINHAS && window.GRAT_LINHAS()) || [];
+  linhas.forEach(r => {
+    const k = String(r.f || "").trim();
+    if(!k || k === "Sem fechamento") return;
+    const o = m.get(k) || {n: 0, tot: 0, pessoas: new Set()};
+    o.n++; o.tot += (+r.tt || 0);
+    /* o colaborador vem como texto ou como lista, dependendo do lançamento */
+    (Array.isArray(r.co) ? r.co : [r.co]).forEach(c => { if(c) o.pessoas.add(c); });
+    m.set(k, o);
+  });
+  return m;
+}
+
+async function ler(){
+  const {data, error} = await SB.from("gratificacao_publicada")
+    .select("fechamento, publicado, publicado_por, publicado_em");
+  if(error) return error;
+  ESTADO = new Map((data || []).map(r => [String(r.fechamento || "").trim(), r]));
+  return null;
+}
+
+async function alterna(fech, ligar){
+  if(ocupado) return;
+  ocupado = true;
+  pinta();                       /* trava os botões enquanto grava */
+  const quem = (window.PERFIL && (window.PERFIL.nome || window.PERFIL.email)) || "";
+  const {error} = await SB.from("gratificacao_publicada").upsert({
+    fechamento: fech,
+    publicado: !!ligar,
+    publicado_por: ligar ? quem : null,
+    publicado_em: ligar ? new Date().toISOString() : null
+  }, {onConflict: "fechamento"});
+  ocupado = false;
+  if(error){
+    MSG = `<b>Não consegui gravar:</b> ${esc(error.message)}`;
+    pinta();
+    return;
+  }
+  /* relê do banco: é ele que manda, inclusive se o gatilho tiver derrubado
+     a liberação entre a sua conferência e o clique */
+  const e2 = await ler();
+  MSG = e2 ? `<b>Gravou, mas não consegui reler:</b> ${esc(e2.message)}` : "";
+  pinta();
+}
+
+function pinta(){
+  const lista = el("pub-lista"), aviso = el("pub-aviso");
+  if(!lista) return;
+  if(!ESTADO){
+    /* leitura falhou (tabela ainda não criada, por exemplo): o aviso explica
+       o que fazer, em vez de deixar um «Carregando…» eterno */
+    lista.innerHTML = `<p class="hint">${MSG ? "Não foi possível carregar a lista." : "Carregando…"}</p>`;
+    aviso.innerHTML = MSG;
+    return;
+  }
+
+  const tot = resumo();
+  /* um item por fechamento conhecido: os do banco e os que acabaram de ser
+     importados e ainda não têm linha de controle */
+  /* o fechamento se chama «29-09-2025 a 26-10-2025»: ordenar como texto
+     colocaria 29/09 na frente de 01/12. A data de início vira aaaammdd e a
+     ordem fica cronológica, do mais recente para o mais antigo. */
+  const ordem = k => { const m = String(k).match(/^(\d{2})-(\d{2})-(\d{4})/);
+                       return m ? m[3] + m[2] + m[1] : "0"; };
+  const chaves = [...new Set([...ESTADO.keys(), ...tot.keys()])]
+    .sort((a, b) => ordem(b).localeCompare(ordem(a)) || b.localeCompare(a, "pt-BR"));
+
+  if(!chaves.length){
+    lista.innerHTML = `<p class="hint">Nenhum fechamento na base ainda.</p>`;
+    aviso.innerHTML = MSG;
+    return;
+  }
+
+  const vendo = TODOS ? chaves : chaves.slice(0, RECENTES);
+  lista.innerHTML = `<div class="pub-lista">` + vendo.map(k => {
+    const e = ESTADO.get(k) || {publicado: false};
+    const r = tot.get(k);
+    const on = !!e.publicado;
+    return `<div class="pub-item${on ? " on" : ""}">
+      <div class="pub-id">
+        <b>${esc(k)}</b>
+        <span>${r ? `${r.n.toLocaleString("pt-BR")} lançamento${r.n === 1 ? "" : "s"}`
+                   + ` · ${brl(r.tot)}${r.pessoas.size ? ` · ${r.pessoas.size} pessoa${r.pessoas.size === 1 ? "" : "s"}` : ""}`
+                  : "sem linhas carregadas nesta tela"}</span>
+      </div>
+      <div class="pub-sit">
+        ${on ? `<span class="pub-tag sim">Visível para a equipe</span>`
+             : `<span class="pub-tag nao">Oculto</span>`}
+        ${on && e.publicado_em ? `<span class="pub-quem">liberado ${esc(quando(e.publicado_em))}`
+             + `${e.publicado_por ? " por " + esc(e.publicado_por) : ""}</span>` : ""}
+      </div>
+      <button type="button" class="btn pub-b${on ? " solto" : ""}" data-fech="${esc(k)}"
+              data-ligar="${on ? "0" : "1"}"${ocupado ? " disabled" : ""}>
+        ${on ? "Ocultar" : "Liberar"}
+      </button>
+    </div>`;
+  }).join("")
+    + (chaves.length > RECENTES
+        ? `<button type="button" class="btn pub-mais" data-mais="1">`
+          + (TODOS ? "Mostrar só os recentes"
+                   : `Mostrar todos os ${chaves.length} fechamentos`) + `</button>`
+        : "")
+    + `</div>`;
+
+  const nPub = chaves.filter(k => (ESTADO.get(k) || {}).publicado).length;
+  aviso.innerHTML = MSG ? MSG : nPub
+    ? `<b>${nPub} de ${chaves.length}</b> fechamento${chaves.length === 1 ? "" : "s"} visível para a equipe.`
+    : `<b>Nenhum fechamento liberado.</b> A página «Sua gratificação» está vazia para os colaboradores.`;
+}
+
+el("pub-lista").addEventListener("click", ev => {
+  if(ev.target.closest("[data-mais]")){ TODOS = !TODOS; pinta(); return; }
+  const b = ev.target.closest("[data-fech]");
+  if(!b || b.disabled) return;
+  alterna(b.dataset.fech, b.dataset.ligar === "1");
+});
+
+/* a seção aparece ao entrar na tela de gratificação, e relê a cada entrada */
+const antes = window.PAINEL.PAGINAS.gratificacao;
+window.PAINEL.PAGINAS.gratificacao = function(){
+  if(typeof antes === "function") antes.apply(this, arguments);
+  bloco.hidden = false;
+  pinta();
+  ler().then(e => {
+    MSG = e ? `<b>Não consegui ler a liberação:</b> ${esc(e.message)}`
+            + ` — rode o script <code>gratificacao_publicacao.sql</code> no Supabase.` : "";
+    pinta();
+  });
+};
 })();
 
 </script>
@@ -10689,7 +10925,7 @@ function pgFinReceb(){
     ? vazio("Poucas semanas no recorte para desenhar a série de prazos.")
     : gLinhas(semanas.map(k => { const r = rotuloSemana(k); return r.n + "/" + r.m; }),
         CICLOS.map(cl => ({
-          nome: cl.nome, cor: cl.cor, fmt: v => nf(v) + " dias",
+          nome: cl.nome, cor: cl.cor, fmt: v => nfp(v, "dia", "dias"),
           /* mesma unidade do cartão: um ponto por DOCUMENTO, não por linha */
           /* semana sem prazo válido vira LACUNA na linha; «?? 0» dizia que o
              prazo daquela semana foi de zero dias, o que é outra afirmação */
@@ -11249,7 +11485,7 @@ function pgFinComp(){
       nome: a, cor: COR[i % COR.length], fmt: rsK,
       vals: idx.map(j => serie(medida, a)[j])
     }));
-    const leg = legenda(anos.map((a, i) => ({nome: a, txt: rsK(series[i].vals.reduce((x, v) => x + v, 0)), cor: COR[i % COR.length]})));
+    const leg = legenda(anos.map((a, i) => ({nome: a, txt: rsM(series[i].vals.reduce((x, v) => x + v, 0)), cor: COR[i % COR.length]})));
     el(idL).innerHTML = gLinhas(rotsSel, series, {h: 280, chaves: rotsSel, selecao: sel, semLegenda: true}) + leg;
     G.ligaDica(el(idL));
     ligaSel(idL, pg, redesenha(pg));
@@ -12496,6 +12732,7 @@ function ligarPainel(papel){
   rodar("js-com");        // telas do comercial
   rodar("js-pm");         // pré-margem (tela e importação)
   rodar("js-fotos");      // fotos da equipe (só admin)
+  rodar("js-publicar");   // liberação da gratificação para a equipe (só admin)
   avisarModulos();
   /* com a base vazia, quem avisa agora é a tela de aplicações */
 }
